@@ -1,0 +1,50 @@
+<style>
+body:not(.ex) :is(#sample,#strip,#tabs,main,#dock){display:none}body:not(.ex){padding-bottom:0}
+#get{background:var(--strip);color:#fff;padding-block:clamp(30px,5vw,68px)}#get .in{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:32px 56px;align-items:center}
+#get .l{display:grid;gap:18px;justify-items:start}#get h2{font-size:clamp(38px,6vw,60px);line-height:1.02}#get .lead{font-size:19px;max-width:44ch}
+#get .chips{margin:0}#get .chips button{border-color:#ffffff70;color:#fff}#get .chips [aria-pressed=true]{background:#fff;color:#0b0d14;border-color:#fff}
+#cp{background:#fff;color:#1240e0;border-color:#fff;min-height:64px;font-size:21px;padding:14px 34px}#cp.ok{background:#0b0d14;color:#fff;border-color:#0b0d14}#get :focus-visible{outline-color:#fff}
+#cpmsg{min-height:1.5em;font-weight:600}
+#shot{display:block;width:100%;height:auto}
+@media(max-width:860px){#get .in{grid-template-columns:minmax(0,1fr)}#shot{max-width:560px}}
+</style>
+<section id="get" class="band"><div class="in">
+  <div class="l"><h2>Clean this PC</h2>
+    <p class="lead">No download and no install. Copy one command, paste it in your terminal, and the cleaner opens with your own files.</p>
+    <div id="pickos" class="chips" role="group" aria-label="Choose your Linux"><button type="button" data-k="apt" aria-pressed="true">Ubuntu, Debian, Mint</button><button type="button" data-k="dnf" aria-pressed="false">Fedora, RHEL</button><button type="button" data-k="pacman" aria-pressed="false">Arch, Manjaro</button><button type="button" data-k="zypper" aria-pressed="false">openSUSE</button></div>
+    <button class="b" id="cp" type="button">Copy the command</button>
+    <p id="cpmsg" aria-live="polite">Then paste it in your terminal and press Enter.</p></div>
+  <svg id="shot" viewBox="0 0 560 400" role="img" aria-label="A command pasted in a terminal opens the cleaner in a browser window, with groups for what you can delete, clean and uninstall, and what is locked" font-family="Inter,Ubuntu,sans-serif">
+    <rect x="8" y="8" width="380" height="176" rx="10" fill="#0a0d18"/><circle cx="28" cy="27" r="5" fill="#8ba6ff"/><circle cx="46" cy="27" r="5" fill="#4d6be0"/><circle cx="64" cy="27" r="5" fill="#2b428f"/>
+    <g font-family="Ubuntu Mono,DejaVu Sans Mono,monospace" font-size="16" fill="#dfe5fa"><text x="26" y="66"><tspan fill="#8ba6ff">you@pc:~$</tspan> paste, then Enter</text><text x="26" y="94">Added to your app menu.</text><text x="26" y="120">Opening the cleaner…</text></g>
+    <rect x="106" y="138" width="450" height="258" rx="10" fill="#070b1c" opacity=".35"/><rect x="100" y="130" width="452" height="260" rx="10" fill="#fff"/><path d="M100 140a10 10 0 0 1 10-10h432a10 10 0 0 1 10 10v26H100z" fill="#dbe3ff"/><circle cx="118" cy="148" r="5" fill="#1240e0"/><circle cx="136" cy="148" r="5" fill="#6f8dff"/><circle cx="154" cy="148" r="5" fill="#b9c9ff"/>
+    <text x="122" y="200" font-size="23" font-weight="600" fill="#0b0d14" font-family="Space Grotesk,Ubuntu,sans-serif">Everything on your drive</text>
+    <rect x="122" y="216" width="408" height="26" rx="4" fill="#eef2ff"/><path d="M126 216h178v26H126a4 4 0 0 1-4-4v-18a4 4 0 0 1 4-4z" fill="#1240e0"/><rect x="307" y="216" width="62" height="26" fill="#6f8dff"/><rect x="372" y="216" width="50" height="26" fill="#b9c9ff"/><rect x="425" y="216" width="70" height="26" fill="#0b0d14"/>
+    <g font-size="17" fill="#0b0d14"><rect x="122" y="262" width="15" height="15" rx="3" fill="#1240e0"/><text x="148" y="275">You can delete</text><rect x="122" y="292" width="15" height="15" rx="3" fill="#6f8dff"/><text x="148" y="305">You can clean</text><rect x="122" y="322" width="15" height="15" rx="3" fill="#b9c9ff"/><text x="148" y="335">You can uninstall</text><rect x="122" y="352" width="15" height="15" rx="3" fill="#0b0d14"/><text x="148" y="365">Locked, Linux needs it</text></g>
+    <rect x="376" y="330" width="154" height="42" rx="6" fill="#1240e0"/><text x="453" y="357" font-size="17" font-weight="600" fill="#fff" text-anchor="middle">Clean now</text>
+  </svg>
+</div></section>
+<style>
+#how{padding-block:clamp(30px,4.5vw,60px)}#how ol{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 36px;border-top:2px solid var(--ink)}
+#how li{padding:18px 0;display:grid;gap:6px;align-content:start}#how li b{font:600 21px/1.2 var(--head)}kbd{display:inline-block;font:600 15px var(--mono);border:1px solid var(--line);border-bottom-width:3px;border-radius:5px;padding:2px 8px;background:var(--pale);white-space:nowrap}
+@media(max-width:760px){#how ol{grid-template-columns:minmax(0,1fr)}#how li+li{border-top:1px solid var(--line)}}
+#facts{background:var(--pale);padding-block:clamp(30px,4.5vw,60px)}#facts dl{margin:22px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 48px}#facts dt{font:600 19px/1.25 var(--head)}#facts dd{margin:4px 0 0;max-width:56ch}
+@media(max-width:760px){#facts dl{grid-template-columns:minmax(0,1fr)}}
+#more{padding-block:clamp(26px,4vw,48px)}#more .in{display:flex;flex-wrap:wrap;gap:14px;align-items:center}#more p{flex-basis:100%}
+#byhand{width:100%;height:120px;font:14px/1.4 var(--mono);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:10px;margin-top:12px}
+#sample{position:sticky;top:0;z-index:4;background:var(--ink);color:var(--bg);padding-block:10px;font-size:15px}#sample a{color:inherit;font-weight:600}
+</style>
+<section id="how" class="band"><div class="in"><h2>Paste once, then only clicks</h2>
+  <ol><li><b>Open a terminal</b><span id="osnote">Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd> on your keyboard.</span></li>
+  <li><b>Paste and press Enter</b><span>Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>V</kbd>, then <kbd>Enter</kbd>. The command is long, because the whole cleaner is inside it.</span></li>
+  <li><b>Clean with clicks</b><span>Your browser opens a new page with your real drive. Next time, open <b style="font:600 1em var(--body)">Linux Drive Cleanup</b> from your app menu.</span></li></ol>
+  <textarea id="byhand" readonly hidden aria-label="The command to copy by hand"></textarea>
+</div></section>
+<section id="facts" class="band"><div class="in"><h2>What you should know first</h2>
+  <dl><div><dt>Why does it need a terminal?</dt><dd>No website can open or delete files on your computer. Browsers block that to keep you safe. So the cleaner runs on your PC, and shows itself in your browser.</dd></div>
+  <div><dt>Is anything sent away?</dt><dd>No. It works without the internet, and only your own PC can connect to it.</dd></div>
+  <div><dt>Can I break my PC?</dt><dd>What Linux needs is locked. Files go to the Trash first, and you see what goes with a program before it's removed.</dd></div>
+  <div><dt>Does it work on Windows or Mac?</dt><dd>No, only on Linux: Ubuntu, Debian, Mint, Fedora, RHEL, Arch, Manjaro and openSUSE.</dd></div></dl>
+</div></section>
+<section id="more" class="band"><div class="in"><button class="b" id="exgo" type="button" aria-expanded="false">See an example first</button><button class="b" id="code" type="button">Read the code</button><button class="b" id="dl" type="button">Download it as a file</button><p class="small soft" id="dlmsg" aria-live="polite">Pasting commands from a website is only safe if you trust it. You can read everything this one does.</p></div></section>
+<div id="sample" class="band"><div class="in"><span><strong>This is an example with a made-up PC, not yours.</strong> To clean your own, <a href="#get">copy the command</a>.</span></div></div>

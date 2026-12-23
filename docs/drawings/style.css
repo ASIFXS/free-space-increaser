@@ -1,0 +1,6 @@
+*{box-sizing:border-box;margin:0}body{font:400 22px/1.4 Inter,Ubuntu,sans-serif;color:#0b0d14;background:#fff}
+h1,h2,b{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.12}
+.pic{width:1280px;padding:52px 56px;background:#fff}.pic h2{font-size:38px;margin-bottom:34px}
+.box{border-radius:8px;padding:24px;background:#eef2ff;display:grid;gap:8px;align-content:start}.box b{font-size:25px}.box p{font-size:20px;color:#444b60}
+.blue{background:#1240e0;color:#fff}.blue p{color:#dbe3ff}.ink{background:#0b0d14;color:#fff}.ink p{color:#c3cbe4}.red{background:#c01530;color:#fff}.red p{color:#ffe0e5}
+.arrow{display:grid;place-items:center;font-size:18px;color:#444b60;text-align:center;gap:6px}.arrow svg{width:100%;height:22px}

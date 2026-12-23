@@ -1,0 +1,110 @@
+<script>
+/* Sample PC for this page. The downloaded app has none of this: it reads the real computer. */
+window.DEMO=(()=>{
+const G=147*2**30/510,M=2**20,D=86400,now=Date.now()/1000,home="/home/sam",wait=t=>new Promise(r=>setTimeout(r,t));
+const TY={mp4:"video",mkv:"video",jpg:"photo",raw:"photo",iso:"installer",deb:"installer",run:"installer",zip:"archive",gz:"archive",tar:"archive",bag:"recording",mcap:"recording",pcd:"recording",pt:"model",onnx:"model",pdf:"document",docx:"document",csv:"document",flac:"audio"};
+let files=[["Videos/Goa trip/drone-full.mp4",14.2,410],["Videos/Goa trip/beach-day.mp4",6.8,410],["Videos/screen-recording-review.mkv",4.1,230],["Videos/wedding-edit.mp4",9.6,38],["Downloads/ubuntu-24.04-desktop.iso",6.1,290],["Downloads/cuda-installer.run",4.4,340],["Downloads/dataset-indoor.zip",11.3,205],["Downloads/slack-desktop.deb",.08,120],["Downloads/old-phone-backup.zip",7.9,620],["robotics/bags/warehouse-run-01.bag",12.6,195],["robotics/bags/warehouse-run-02.mcap",8.8,22],["robotics/scans/lab-floor.pcd",1.9,60],["robotics/weights/detector-v1.pt",.42,260],["robotics/weights/detector-v2.onnx",.31,5],["Pictures/2023/shoot-january.raw",2.2,700],["Pictures/2025/family.jpg",.03,12],["Documents/thesis/thesis-final.pdf",.12,48],["Documents/thesis/figures.zip",.66,300],["Documents/taxes/2024-forms.pdf",.02,150],["Documents/survey-results.csv",.09,90],["Music/live-set.flac",.7,510],["datasets/street-scenes/images.tar",38.5,88],["datasets/street-scenes/lidar.tar",21.6,130],["VirtualBox VMs/windows-11.vdi",35,240]]
+.map(([p,g,d])=>({p:home+"/"+p,s:g*G,t:TY[p.split(".").pop()]||"other",m:now-d*D,o:now-d*D})),trashed=[];
+let moved=0,trash=1.7*G,free=38.4*G;const total=510*G;
+/* The rest of the sample home folder. c = also shown under Clean up. */
+const dir=(n,g,k,t,c)=>({n,g,k,t,c});
+const APPS=()=>[dir("miniconda3",0,"trash","",[dir("envs",15.8,"trash",""),dir("pkgs","conda","clean","Conda downloads, under Clean up."),dir("lib",.6,"trash","")]),
+dir(".cache",0,"open","App caches. The big ones are under Clean up.",[dir("huggingface","aimodels","clean","AI models and datasets, under Clean up."),dir("google-chrome","chrome","clean","Chrome cache, under Clean up."),dir("vscode-cpptools","cpptools","clean","VS Code C++ index, under Clean up."),dir("pip","pkgcache","clean","pip and npm downloads, under Clean up."),dir("mozilla","firefox","clean","Firefox cache, under Clean up."),dir("JetBrains",2.4,"careful","App data. The app starts fresh without it."),dir("spotify",1.1,"careful","App data. The app starts fresh without it.")]),
+dir("snap",3.6,"locked","Data of your snap apps. It goes when you remove the app in Programs."),
+dir(".local",0,"open","App data. Look inside to pick single apps.",[dir("share",0,"open","App data. Look inside to pick single apps.",[dir("Steam",9.2,"careful","App data. The app starts fresh without it."),dir("Trash","trash","clean","Trash, under Clean up."),dir("keyrings",.01,"locked","Your saved passwords.")])]),
+dir(".config",0,"open","App settings. Look inside to pick single apps.",[dir("Code",.9,"careful","App data. The app starts fresh without it."),dir("google-chrome",.7,"careful","App data. The app starts fresh without it.")]),
+dir("warehouse_ws",0,"trash","",[dir("build","rosbuild","clean","ROS build files, under Clean up."),dir("src",.3,"trash","")]),
+dir(".gz",0,"careful","App data. The app starts fresh without it.",[dir("fuel","gazebo","clean","Gazebo models, under Clean up.")]),dir(".mozilla",.4,"careful","App data. The app starts fresh without it."),dir(".ssh",.01,"locked","Your SSH keys. They can't be made again.")];
+let apps=APPS(),gone=[];
+const weigh=n=>n.c?n.c.reduce((a,x)=>a+weigh(x),0):typeof n.g==="string"?(n.g==="trash"?trash:size[n.g]):n.g*G, cleaned=n=>n.c?n.c.reduce((a,x)=>a+cleaned(x),0):typeof n.g==="string"?weigh(n):0;
+function tree(){const root={n:"",s:0,c:[]};
+  for(const f of files){let n=root;const parts=f.p.slice(home.length+1).split("/");n.s+=f.s;parts.forEach((p,i)=>{let c=n.c.find(x=>x.n===p);if(!c){c=i===parts.length-1?{n:p,s:0,f:1}:{n:p,s:0,c:[]};n.c.push(c)}c.s+=f.s;n=c})}
+  const plain=n=>({n:n.n,s:weigh(n),a:1,...(n.c?{c:n.c.map(plain).filter(x=>x.s>1e6)}:{})});
+  for(const n of apps)if(weigh(n)>1e6){root.c.push(plain(n));root.s+=weigh(n)}
+  return root}
+/* Outside the home folder */
+const SYSTEM=[["/usr",55,"base","",[["lib",26],["share",17],["bin",5],["src",3.5],["libexec",.9]]],["/usr/local",22,"hand","Installed by hand, not by your package tool, such as the CUDA Toolkit.",[["cuda-12.4",22]]],["/var/lib/snapd",17,"program","Your snap apps."],["/swap.img",27.8,"locked","Used when your memory is full."],["/boot",1.3,"locked","Starts your PC. Old kernels are removed under Clean up, never by hand."],["/var/lib",3.2,"locked","Working data of Linux and its services.",[["apt",1.1],["dpkg",.6],["gdm3",.3]]],["/opt/google",1.3,"opt","Installed by hand, not by your package tool."],["/var/log",.7,"locked","The newest system logs."],["/etc",.06,"locked","System settings."]];
+const DEEP=[["/var/lib/docker",24.6,"locked","Images and data that your containers use. Use docker commands to remove them."],["/root",.4,"locked","The administrator's own folder."]];let looked=false;
+const sysRow=([p,g,k,t])=>({p,s:g*G,d:p==="/swap.img"?0:1,k,t});
+function listing(path){
+  if(!path.startsWith(home)){const e=SYSTEM.find(x=>x[0]===path)||[],c=e[4]||[];const rows=c.map(([n,g])=>({p:path+"/"+n,s:g*G,d:1,k:e[2]==="hand"?"hand":"locked",t:""}));return{rows,small:14,rest:Math.max(0,(e[1]||0)*G-rows.reduce((a,r)=>a+r.s,0)),readable:true}}
+  const parts=path===home?[]:path.slice(home.length+1).split("/"),pre=path+"/",m=new Map();
+  for(const f of files)if(f.p.startsWith(pre)){const n=f.p.slice(pre.length).split("/")[0],leaf=f.p===pre+n,x=m.get(n)||{p:pre+n,s:0,d:leaf?0:1,k:"trash",t:"",o:f.o};x.s+=f.s;m.set(n,x)}
+  if(path===home)for(const n of["Videos","Downloads","Documents","Pictures","Music"])if(m.has(n))Object.assign(m.get(n),{k:"open",t:"Look inside to pick what to delete."});
+  let l=apps;for(const p of parts)l=((l||[]).find(x=>x.n===p)||{}).c;
+  const rows=[...m.values(),...(l||[]).map(n=>({p:pre+n.n,s:weigh(n),d:1,k:n.k,t:n.t}))].filter(r=>r.s>1e6).sort((a,b)=>b.s-a.s);return{rows,small:0,rest:0,readable:true}}
+const size={chrome:2.9*G,chromium:0,firefox:.64*G,syscache:1.3*G,aur:1.6*G,journal:2.2*G,snapold:3.1*G,pkgcache:1.8*G,cpptools:2.1*G,thumbs:.21*G,roslog:.93*G,crash:.18*G,autoremove:1.1*G,dockerimg:18.7*G,dockerbuild:6.4*G,conda:5.1*G,flatpak:0,aimodels:12.2*G,rosbuild:2.6*G,gazebo:.85*G};
+const P=(name,mb,kind,about,used,o={})=>({id:name,src:"pkg",name,ver:"",size:mb*M,about,kind,manual:true,locked:false,needed:0,since:now-420*D,last:used==null?null:now-used*D,known:true,...o});
+const SYS=[["apt","Ubuntu, Debian, Mint","apt","Ubuntu 24.04 LTS"],["dnf","Fedora, RHEL, Rocky, AlmaLinux","dnf","Fedora Linux 43"],["pacman","Arch, Manjaro, EndeavourOS","pacman","Arch Linux"],["zypper","openSUSE","zypper","openSUSE Tumbleweed"],["other","Other Linux",null,"Other Linux"]];
+const DEF={system:"auto",fileMonths:6,progMonths:3,keepLogs:200,theme:"auto",skip:[]};let set={...DEF};
+const cur=()=>set.system==="auto"?"apt":set.system, os=()=>SYS.find(x=>x[0]===cur());
+/* names that differ between systems: apt, dnf, pacman, zypper */
+const AKA={"libreoffice-draw":["libreoffice-draw","libreoffice-fresh","libreoffice-draw"],"texlive-latex-extra":["texlive-collection-latexextra","texlive-latexextra","texlive-collection-latexextra"],"google-chrome-stable":["google-chrome-stable","google-chrome","google-chrome-stable"],"docker-ce":["moby-engine","docker","docker"],"fonts-noto-cjk":["google-noto-sans-cjk-fonts","noto-fonts-cjk","google-noto-sans-cjk-fonts"],"libboost-dev":["boost-devel","boost","boost-devel"],"linux-image-6.8.0-51-generic":["kernel-core","linux","kernel-default"],"nvidia-driver-550":["akmod-nvidia","nvidia-open","nvidia-driver-G06"],"ubuntu-desktop":["fedora-release","base","patterns-gnome-gnome"],"network-manager":["NetworkManager","networkmanager","NetworkManager"],"python3":["python3","python","python3"],"transmission-gtk":["transmission-gtk","transmission-gtk","transmission-gtk"]};
+const TEXT={"fedora-release":"Fedora system files","base":"Arch base system","patterns-gnome-gnome":"GNOME desktop system"};
+const translate=l=>{const i=["dnf","pacman","zypper"].indexOf(cur());return cur()==="other"?l.filter(p=>p.src!=="pkg"):i<0?l:l.map(p=>{if(p.src!=="pkg")return p;const n=(AKA[p.id]||[])[i]||p.id;return{...p,id:n,name:n,about:TEXT[n]||p.about}})};
+const AUTO={apt:["linux-headers-6.8.0-45","linux-image-6.8.0-45-generic","linux-modules-6.8.0-45-generic","libllvm17t64"],dnf:["llvm17-libs.x86_64","qt5-qtwebengine.x86_64","python3.12-libs.x86_64"],pacman:["go","rust","cmake","llvm17-libs"],zypper:["libLLVM17.x86_64","libQt5WebEngine5.x86_64"]};
+const CACHE={apt:"apt-get clean",dnf:"dnf clean all",pacman:"pacman -Sc --noconfirm",zypper:"zypper --non-interactive clean --all"},DROP={apt:"apt-get -y remove -- ",dnf:"dnf -y remove ",pacman:"pacman -R --noconfirm -- ",zypper:"zypper --non-interactive remove --no-clean-deps "};
+let progs=[P("blender",812,"app","Create 3D models and animation",null),P("libreoffice-draw",38,"app","Office suite: drawing",null),P("thunderbird",241,"app","Email client",310),P("rhythmbox",12,"app","Music player",null),P("gimp",129,"app","Image editor",260),P("aisleriot",9,"app","Solitaire card games",null),P("gnome-mahjongg",7,"app","Tile matching game",null),P("texlive-latex-extra",164,"tool","LaTeX extra packages",145),P("remmina",6,"app","Remote desktop client",null),P("transmission-gtk",4,"app","BitTorrent client",190),P("inkscape",146,"app","Vector drawing",12),P("vlc",19,"app","Media player",3),P("code",398,"app","Visual Studio Code",0),P("google-chrome-stable",371,"app","Web browser",0),P("git",23,"tool","Version control",0,{needed:3}),P("docker-ce",101,"tool","Container engine",9),P("htop",.4,"tool","Process viewer",2),P("ffmpeg",2.3,"tool","Audio and video converter",41,{needed:1}),P("fonts-noto-cjk",92,"part","Chinese, Japanese and Korean fonts",null,{known:false}),P("libboost-dev",176,"part","C++ library headers",null,{known:false,needed:6}),
+P("obs-studio",690,"app","Snap app",null,{src:"snap",known:false}),P("spotify",196,"app","Snap app",null,{src:"snap",known:false}),
+...[["systemd",12,"tool","System and service manager"],["linux-image-6.8.0-51-generic",15,"part","The kernel this PC is running"],["nvidia-driver-550",1.1,"part","Graphics driver"],["gnome-shell",11,"app","The desktop"],["ubuntu-desktop",.1,"part","Ubuntu desktop system"],["python3",.1,"tool","System Python"],["network-manager",9,"tool","Network connections"],["bash",1.9,"tool","Shell"]].map(a=>P(a[0],a[1],a[2],a[3],0,{locked:true,needed:4}))];
+let job={state:"none",lines:[],extra:{}};
+function start(steps,extra,freed){job={state:"running",lines:[],extra:{}};const me=job;(async()=>{for(const s of steps){await wait(180);me.lines.push(s)}await wait(200);free+=freed||0;me.extra={...extra,freed:freed||0};me.state="ok"})();return{id:"demo"}}
+const ask=["ask","The real app shows your system's password window here."];
+const user={aur:["AUR build files","~/.cache/yay"],chrome:["Chrome cache","~/.cache/google-chrome"],firefox:["Firefox cache","~/.cache/mozilla"],pkgcache:["pip and npm downloads","~/.cache/pip"],cpptools:["VS Code C++ index","~/.cache/vscode-cpptools"],thumbs:["Image thumbnails","~/.cache/thumbnails"],roslog:["ROS logs","~/.ros/log"],aimodels:["AI models and datasets","~/.cache/huggingface/hub"],rosbuild:["ROS build files","~/warehouse_ws/build"],gazebo:["Gazebo models","~/.gz/fuel"]},
+admin={syscache:()=>CACHE[cur()],journal:()=>"journalctl --vacuum-size="+set.keepLogs+"M",snapold:"snap remove firefox --revision=5091",crash:"find /var/crash /var/lib/systemd/coredump -mindepth 1 -delete",autoremove:()=>cur()==="apt"?"apt-get -y autoremove":DROP[cur()]+AUTO[cur()].join(" ")},
+own={dockerimg:["Docker images","docker image prune -a -f"],dockerbuild:["Docker build cache","docker builder prune -a -f"],conda:["Conda downloads","conda clean --all -y"]};
+const spots=id=>(({syscache:[{apt:"/var/cache/apt/archives",dnf:"/var/cache/libdnf5",pacman:"/var/cache/pacman/pkg",zypper:"/var/cache/zypp"}[cur()]],journal:["/var/log/journal"],snapold:["/var/lib/snapd/snaps"],crash:["/var/crash"],trash:["~/.local/share/Trash"],conda:["~/miniconda3/pkgs"],dockerimg:["/var/lib/docker"],dockerbuild:["/var/lib/docker"]})[id]||(user[id]?[user[id][1]]:[])).filter(Boolean).map(p=>p.replace("~",home));
+const gauge=v=>api.gauge(v);
+const api={
+info:()=>({os:"Sample PC · "+os()[3],settings:{...set,skip:[...set.skip]},defaults:DEF,system:cur(),tool:os()[2],auto:"apt",systems:SYS.map(([key,label,tool])=>({key,label,tool,here:true})),disk:{total,used:total-26*G-free,free},home:null,menu:false}),
+settings:v=>{set={...set,...v};if(api.onsystem)api.onsystem(cur());return{}},
+measure:async v=>({...await gauge(v),at:spots(v.id)}),
+gauge:async({id})=>{await wait(60+Math.random()*250);if(id==="trash")return{size:trash};if(id==="aur"&&cur()!=="pacman"||cur()==="other"&&["syscache","autoremove"].includes(id))return{size:0,na:true};if(id==="journal"&&size.journal)return{size:Math.max(0,2.4*G-set.keepLogs*M)};const r={size:size[id]};if(id==="autoremove"&&size[id])r.list=AUTO[cur()];return r},
+"files/start":()=>({}),"files/status":async()=>{await wait(300);return{done:true,seen:0,bytes:0,result:{tree:tree(),files:files.slice(),tracked:true,home,count:files.length}}},
+programs:async()=>{await wait(250);return{rows:translate(progs),tracked:true,opt:["/opt/google"]}},
+"programs/preview":async({items})=>{await wait(250);const r=items.map(([s,i])=>translate(progs).find(p=>p.id===i));return{names:r.map(x=>x.name),size:r.reduce((a,x)=>a+x.size,0),blocked:[],extra:r.some(x=>x.name==="blender")?["blender-data"]:r.some(x=>x.name==="git")?["git-lfs"]:[]}},
+"programs/remove":({items})=>{const n=items.map(i=>i[1]),hit=progs.filter((p,i)=>cur()==="other"?n.includes(p.id):n.includes(translate(progs)[i].id)),a=items.filter(i=>i[0]==="pkg").map(i=>i[1]);progs=progs.filter(p=>!hit.includes(p));
+  return start([ask,...(a.length?[["cmd","# "+DROP[cur()]+a.join(" ")]]:[]),...items.filter(i=>i[0]==="snap").map(i=>["cmd","# snap remove "+i[1]]),...n.map(x=>["","Removing "+x+" ..."])],{},hit.reduce((a,p)=>a+p.size,0))},
+clean:({ids})=>{const L=[];let b=0;for(const i of ids){b+=i==="trash"?trash:i==="journal"?Math.max(0,2.4*G-set.keepLogs*M):size[i];if(user[i])L.push(["head",user[i][0]],["cmd","$ rm -rf "+user[i][1]]);if(own[i])L.push(["head",own[i][0]],["cmd","$ "+own[i][1]]);if(i==="trash"){L.push(["head","Trash"],["cmd","$ empty ~/.local/share/Trash"]);trash=0;trashed=[]}else size[i]=0}
+  const r=ids.filter(i=>admin[i]);if(r.length)L.push(["head","Steps that need administrator rights"],ask,...r.map(i=>["cmd","# "+(typeof admin[i]==="function"?admin[i]():admin[i])]));return start(L,{},b)},
+trash:({paths})=>{gone=[];trashed=files.filter(f=>paths.includes(f.p));files=files.filter(f=>!paths.includes(f.p));moved=trashed.reduce((a,f)=>a+f.s,0);trash+=moved;return start(paths.map(p=>["","Moved to Trash: "+p.replace(home,"~")]),{moved:paths},0)},
+undo:()=>{const t=trashed;files=files.concat(t);trash-=moved;moved=0;trashed=[];if(gone.length){apps=gone;gone=[]}return start([["","Everything from the last move is back in its place."]],{},0)},
+"drive/status":async()=>{await wait(500);const mine=listing(home);for(const r of mine.rows){const n=apps.find(x=>home+"/"+x.n===r.p),c=n?cleaned(n):0;if(c>1e6){r.s-=c;r.also=c}}mine.rows=mine.rows.filter(r=>r.s>1e6);
+  return{done:true,seen:0,bytes:0,result:{home,mine,system:[...SYSTEM,...(looked?DEEP:[])].map(sysRow),used:total-26*G-free,hidden:looked?0:9,looked,tracked:true}}},
+"drive/list":async({path})=>{await wait(150);return listing(path)},
+"drive/look":()=>{looked=true;return start([ask,["cmd","# du (sizes only) on 9 folders your user can't open"],["","Done. The Everything list now shows them."]],{},0)},
+"drive/trash":({paths})=>{gone=apps;trashed=files.filter(f=>paths.some(p=>f.p===p||f.p.startsWith(p+"/")));files=files.filter(f=>!trashed.includes(f));let b=trashed.reduce((a,f)=>a+f.s,0);
+  const cut=(l,pre)=>l.filter(n=>{const hit=paths.includes(pre+n.n);if(hit)b+=weigh(n);return!hit}).map(n=>n.c?{...n,c:cut(n.c,pre+n.n+"/")}:n);apps=cut(apps,home+"/");trash+=b;moved=b;return start(paths.map(p=>["","Moved to Trash: "+p.replace(home,"~")]),{moved:paths},0)},
+job:({since=0})=>({...job,lines:job.lines.slice(since)}),open:()=>({sample:true}),ping:()=>({})};
+return{call:async(n,b)=>api[n](b),onsystem:f=>{api.onsystem=f}};
+})();
+{
+const $=i=>document.getElementById(i);let dl=null;
+const find='Press the <kbd>Super</kbd> key, type "terminal" and press <kbd>Enter</kbd>.';
+const SYSNOTE={apt:"Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd> on your keyboard.",dnf:find,pacman:find+" If it says python3 is missing, run <code>sudo pacman -S python</code> first.",zypper:find};
+const mark=k=>{document.querySelectorAll("#pickos button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.k===k));$("osnote").innerHTML=SYSNOTE[k]||find};
+window.DEMO.onsystem(mark);
+$("pickos").onclick=async e=>{const k=e.target.dataset.k;if(!k||$("rescan").disabled)return;await window.DEMO.call("settings",{system:k});$("rescan").click()};
+/* The command is fetched early, so the click can copy it at once. */
+let command="";const early=fetch("start.txt").then(r=>r.ok?r.text():Promise.reject()).then(t=>command=t).catch(()=>{});
+const ua=navigator.userAgent,where=/Android|iPhone|iPad/.test(ua)?"You're on a phone or tablet. Open this page on the Linux PC you want to clean.":/Windows/.test(ua)?"This looks like a Windows PC. The cleaner works only on Linux, so open this page there.":/Macintosh/.test(ua)?"This looks like a Mac. The cleaner works only on Linux, so open this page there.":"";
+if(where)$("cpmsg").textContent=where;
+$("cp").onclick=async()=>{
+  const b=$("cp");if(!command)await early;
+  if(!command){$("cpmsg").textContent="The command didn't load. Reload this page and try again.";return}
+  try{await navigator.clipboard.writeText(command);b.textContent="Copied";b.classList.add("ok");$("cpmsg").textContent="Now open your terminal, paste it there and press Enter.";setTimeout(()=>{b.textContent="Copy the command again";b.classList.remove("ok")},4000)}
+  catch(e){const t=$("byhand");t.hidden=false;t.value=command;t.focus();t.select();$("cpmsg").textContent="Your browser blocked the copy. The command is selected below: press Ctrl+C."}
+};
+$("exgo").onclick=()=>{const on=document.body.classList.toggle("ex");$("exgo").textContent=on?"Hide the example":"See an example first";$("exgo").setAttribute("aria-expanded",on);if(on)$("sample").scrollIntoView()};
+$("code").onclick=async()=>{const t=$("byhand");try{const r=await fetch("linux-drive-cleanup.txt");if(!r.ok)throw 0;t.value=await r.text();t.hidden=false;t.style.height="60vh";t.setAttribute("aria-label","The code");t.scrollIntoView({block:"center"});t.focus()}catch(e){$("dlmsg").textContent="The code didn't load. Reload this page and try again."}};
+const get=(async()=>{try{return window.claude&&window.claude.use?await window.claude.use("downloads"):null}catch(e){return null}})();
+$("dl").onclick=async()=>{
+  $("dl").disabled=true;$("dlmsg").textContent="Getting the file…";
+  try{dl=await get;if(!dl&&window.claude)throw 0;const r=await fetch("linux-drive-cleanup.txt");if(!r.ok)throw 0;const data=await r.text();
+    if(dl)await dl.save({filename:"linux-drive-cleanup.py",data});
+    else{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"text/x-python"}));a.download="linux-drive-cleanup.py";a.click()}
+    $("dlmsg").textContent="Saved. Start it with: python3 ~/Downloads/linux-drive-cleanup.py"}
+  catch(e){$("dlmsg").textContent=dl||!window.claude?"The file wasn't saved. Press the button to try again.":"Downloads aren't available in this view. Sign in to Claude and open this page there."}
+  $("dl").disabled=false};
+}
+</script>
