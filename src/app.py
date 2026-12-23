@@ -40,7 +40,7 @@ import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.4"
+VERSION = "1.5"
 HOME = os.path.realpath(os.path.expanduser("~"))
 CACHE = os.path.join(HOME, ".cache")
 DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")

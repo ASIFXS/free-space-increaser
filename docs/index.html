@@ -486,10 +486,10 @@ let F=null,at=[],fFilter="all";
 const FCH=[["all","All"],["old",()=>"Not opened in "+span(S.fileMonths)],["video","Videos"],["photo","Photos"],["document","Documents"],["installer","Installers and disk images"],["archive","Archives"],["recording","ROS bags and point clouds"],["model","AI model files"],["audio","Audio"]];
 const old=f=>now()-f.o>past(S.fileMonths), txt=t=>typeof t==="function"?t():t, short=p=>p.startsWith(F.home+"/")?p.slice(F.home.length+1):p;
 async function loadFiles(){
-  F=null;at=[];V=null;open.clear();kids.clear();pick.drive.clear();pick.files.clear();paintDrive();$("n-files").textContent="…";paintPick();await call("files/start");
+  F=null;at=[];V=null;moving=false;open.clear();kids.clear();pick.drive.clear();pick.files.clear();paintDrive();$("n-files").textContent="…";paintPick();await call("files/start");
   for(;;){const s=await call("files/status");
     if(s.done){if(s.error){$("s-files").textContent="Scan failed: "+s.error;return}F=s.result;break}
-    $("n-files").textContent=fmt(s.bytes);$("s-files").textContent=s.seen.toLocaleString()+" files so far";await new Promise(r=>setTimeout(r,500))}
+    progress(s);$("n-files").textContent=fmt(s.bytes);$("s-files").textContent=s.seen.toLocaleString()+" files so far";await new Promise(r=>setTimeout(r,500))}
   paintFiles();await loadDrive();
 }
 function node(){let n=F.tree;for(const p of at)n=n.c.find(c=>c.n===p&&c.c)||n;return n}
@@ -546,13 +546,19 @@ function forgetFolder(p){ // the same for a whole folder
 }
 
 /* ---- everything on the drive ---- */
-let V=null,dFilter="all";const open=new Set(),kids=new Map();
+function progress(s){ // while the drive is read: a bar that moves, so nobody thinks it hangs
+  if(V)return;moving=true;const all=info?info.disk.used+(info.home?info.home.used:0):0,p=all?Math.min(99,s.bytes/all*100):0;
+  $("d-head").textContent="Reading your drive: "+Math.floor(p)+"%";
+  $("d-sub").textContent=fmt(s.bytes)+(all?" of "+fmt(all):"")+" read, "+s.seen.toLocaleString()+" files so far. You can already use Clean up, My files and Programs above.";
+  $("split").innerHTML=`<i class="c-mine" style="width:${p}%"></i>`;$("split").setAttribute("aria-label",Math.floor(p)+"% read");
+}
+let V=null,dFilter="all",moving=false;const open=new Set(),kids=new Map();
 const LOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Locked"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const PARTS=[["mine","You can delete","Your files, folders and app data. They go to the Trash first, so you can undo."],["clean","You can clean","Caches, logs and leftovers. Clean the safe ones in one click, or read the notes and go one by one."],["progs","You can uninstall","Programs, and software that was installed by hand."],["lock","Locked: don't delete these","Linux or your apps need them, and your PC may not start without some of them. There is no delete button, but you can look inside."],["hid","Not readable yet","Linux hides some system folders from normal users."]];
 async function loadDrive(){
   for(;;){const s=await call("drive/status");
-    if(s.done){if(s.error){$("d-head").textContent="The scan failed";$("d-sub").textContent=s.error;return}V=s.result;break}
-    $("n-drive").textContent=fmt(s.bytes);$("s-drive").textContent=s.seen.toLocaleString()+" files so far";await new Promise(r=>setTimeout(r,600))}
+    if(s.done){if(s.error){moving=false;$("d-head").textContent="The scan failed";$("d-sub").textContent=s.error;return}V=s.result;break}
+    progress(s);$("n-drive").textContent=fmt(s.bytes);$("s-drive").textContent=s.seen.toLocaleString()+" files so far";await new Promise(r=>setTimeout(r,600))}
   paintDrive();
 }
 async function refreshDrive(){if(!V)return;const s=await call("drive/status");if(s.done&&!s.error){V=s.result;for(const p of[...open])await fetchKids(p);paintDrive()}}
@@ -572,7 +578,7 @@ function driveParts(){
   return{rows,total:Math.max(V.used,known),packed:known>V.used*1.03,sum:k=>sum(rows[k])};
 }
 function paintDrive(){
-  if(!V){$("n-drive").textContent="…";$("s-drive").textContent="Reading the whole drive";$("d-head").textContent="Reading the whole drive";$("d-sub").textContent="This can take a minute or two. You can use the other tabs while it runs.";$("split").innerHTML=$("d-chips").innerHTML=$("d-parts").innerHTML="";return}
+  if(!V){if(moving)return;$("n-drive").textContent="…";$("s-drive").textContent="Reading the whole drive";$("d-head").textContent="Reading the whole drive";$("d-sub").textContent="This can take a minute or two. You can use the other tabs while it runs.";$("split").innerHTML=$("d-chips").innerHTML=$("d-parts").innerHTML="";return}
   const D=driveParts(),T=D.total,parts=PARTS.filter(p=>D.rows[p[0]].length);if(dFilter!=="all"&&!parts.some(p=>p[0]===dFilter))dFilter="all";
   const free=["mine","clean","progs"].reduce((a,k)=>a+D.sum(k),0);
   $("n-drive").textContent=fmt(V.used);$("s-drive").textContent="used on this drive";
