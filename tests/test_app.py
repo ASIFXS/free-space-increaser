@@ -153,6 +153,21 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.job("undo")["state"], "ok")
         self.assertTrue((self.home / "project/data.bin").exists())
 
+    def test_small_items_and_system_folders(self):
+        self.scan()
+        while not self.call("drive/status")[1]["done"]:
+            time.sleep(0.2)
+        make(self.home / "tiny/a/one.txt", 10)
+        make(self.home / "tiny/two.txt", 5000)
+        tiny = str(self.home / "tiny")
+        self.assertEqual(self.call("drive/list", {"path": tiny})[1]["small"], 2)
+        rows = self.call("drive/list", {"path": tiny, "small": True})[1]["rows"]
+        self.assertEqual({os.path.basename(r["p"]) for r in rows}, {"a", "two.txt"})
+        self.assertTrue(all(r["s"] > 0 for r in rows))
+        for path in ("/", "/etc", "/usr", "/usr/bin", "/usr/local", "/usr/local/lib", "/opt", "/opt/../etc", str(self.home), "x"):
+            self.assertEqual(self.call("drive/erase", {"path": path})[0], 409, path)
+        self.assertEqual(self.call("docker/remove", {"kind": "image", "id": "--all"})[0], 409)
+
     def test_show_in_files_needs_a_real_place(self):
         for path in ("/nope", "relative", "/etc/../etc/passwd", "--help"):
             self.assertEqual(self.call("open", {"path": path})[0], 409, path)

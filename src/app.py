@@ -14,6 +14,7 @@ How it stays safe
 - Only this computer can connect, and only with the one-time key in the link
   that this program opens.
 - Personal files go to the Trash, never straight to deletion.
+- Docker data and software installed by hand can't go to the Trash. The page says so and asks first.
 - Before a program is removed, a trial run shows what else would go with it. If
   that includes something Linux needs, nothing is removed.
 - Steps that need administrator rights go through the normal system password
@@ -40,7 +41,7 @@ import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.5"
+VERSION = "1.6"
 HOME = os.path.realpath(os.path.expanduser("~"))
 CACHE = os.path.join(HOME, ".cache")
 DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
@@ -315,7 +316,7 @@ def measure(cid):
         if not has("docker"):
             return {"size": 0, "na": True}
         n = docker_size("Images" if cid == "dockerimg" else "Build Cache")
-        return {"size": n} if n is not None else {"size": None, "off": "Docker isn't running, or your user can't use it."}
+        return {"size": n} if n is not None else {"size": None, "off": "Your user can't use Docker directly. Open Docker in the Everything tab to see it with your password."}
     if cid == "conda":
         return {"size": du([home(d, "pkgs") for d in ("miniconda3", "anaconda3", "miniforge3", ".conda")])
                 if conda_bin() else 0, "na": not conda_bin()}
@@ -820,10 +821,12 @@ def usage(paths, installed):
 
 
 def list_programs():
-    rows, tracked, now, opt = [], tracks_use("/usr"), system(), set()
+    rows, tracked, now, owned = [], tracks_use("/usr"), system(), {}
     for p in now.packages():
         files = p.pop("files")
-        opt.update("/".join(x.split("/")[:3]) for x in files if x.startswith("/opt/") and len(x) > 5)
+        for x in files:
+            if x.startswith(HAND_PLACES) and x not in owned:
+                owned[x] = p["name"]
         bins = [x for x in files if x.startswith(BIN_DIRS) and not x.endswith("/")]
         app = any(x.startswith("/usr/share/applications/") and x.endswith(".desktop") for x in files)
         last, known = usage(bins, p["when"]) if tracked else (None, False)
@@ -856,7 +859,8 @@ def list_programs():
                                  "size": to_bytes(p[3]) or 0, "about": "Flatpak app", "kind": "app", "manual": True,
                                  "locked": False, "needed": 0, "since": 0, "last": None, "known": False})
     STATE["programs"] = {(r["src"], r["id"]): r for r in rows}
-    return {"rows": rows, "tracked": tracked, "system": now.key, "opt": sorted(opt)}
+    STATE["owned"] = owned if now.tool else None
+    return {"rows": rows, "tracked": tracked, "system": now.key, "opt": sorted({top_place(x) for x in owned} - {""})}
 
 
 def preview_removal(items):
@@ -901,7 +905,8 @@ class Scan:
     def __init__(self):
         self.seen, self.bytes, self.done, self.error, self.result = 0, 0, False, None, None
         self.sizes, self.hidden, self.links, self.finished, self.system_rows = {}, [], set(), False, []
-        self.lock, self.looked = threading.Lock(), False
+        self.lock, self.looked, self.inside = threading.Lock(), False, {}
+        self.closed = set()
 
     def run(self):
         try:
@@ -963,6 +968,9 @@ class Scan:
             self.sizes[HOME] = 0
             self.add(HOME, size)
         self.system_rows = system_rows(self.sizes)
+        text = out(["docker"] + DF, 45) if has("docker") else None
+        if text:
+            STATE["docker"]["rows"] = docker_rows(text)
 
     def walk(self, path, name, app):
         node = {"n": name, "s": 0, "c": []}
@@ -1085,6 +1093,44 @@ HOME_PARTS = {
 }
 
 
+HAND_PLACES = ("/opt/", "/usr/local/")
+# Folders that belong to /usr/local itself. They stay, and what is in them can go.
+FRAME = {"/usr/local/" + d for d in ("bin", "sbin", "lib", "lib64", "libexec", "share", "include", "etc", "games", "man", "src",
+                                     "share/man", "share/applications", "share/fonts", "lib/pkgconfig")}
+
+
+def is_frame(path):
+    return path in FRAME or re.fullmatch(r"/usr/local/lib(64)?/python3(\.\d+)?(/(dist|site)-packages)?", path) is not None
+
+
+def top_place(path):
+    """/opt/ros/jazzy/x -> /opt/ros, /usr/local/cuda-12/x -> /usr/local/cuda-12, shared folders -> nothing"""
+    parts = path.split("/")
+    top = "/".join(parts[:3] if path.startswith("/opt/") else parts[:4])
+    return "" if is_frame(top) or top.count("/") < (2 if path.startswith("/opt/") else 3) else top
+
+
+def owner_of(path):
+    """The package that a path in /opt or /usr/local belongs to, or that has something inside it."""
+    owned = STATE["owned"]
+    if owned is None:
+        return "your package tool"              # can't be checked here, so leave it alone
+    if path in owned:
+        return owned[path]
+    return next((name for p, name in owned.items() if p.startswith(path + "/")), None)
+
+
+def by_hand(path):
+    """Can this be deleted for good with a password? Only software no package tool knows about."""
+    return path.startswith(HAND_PLACES) and not is_frame(path) and owner_of(path) is None
+
+
+def needs_admin(path):
+    """In the home folder, but made by the administrator, so a normal user can't move it."""
+    st = os.lstat(path)
+    return (stat.S_ISDIR(st.st_mode) and st.st_uid != os.getuid()) or not os.access(os.path.dirname(path), os.W_OK | os.X_OK)
+
+
 def home_folders():
     """Desktop, Documents and so on, under the names they have in the person's language."""
     names = {"Desktop", "Documents", "Downloads", "Music", "Pictures", "Public", "Templates", "Videos"}
@@ -1126,39 +1172,64 @@ def about(path, cleaners=None, folders=None):
         if parts[0].startswith("."):
             return "careful", "App data. The app starts fresh without it."
         return "trash", ""
+    if path.startswith(HAND_PLACES):
+        if is_frame(path):
+            return "open", "Look inside to pick what to delete."
+        name = owner_of(path)
+        if name:
+            return "program", "From the package %s. Remove it in Programs." % name if STATE["owned"] else "Can't be checked, so it's left alone."
+        return "byhand", "Installed by hand, so no package tool can remove it."
     while path not in SYSTEM_PARTS:
         path = os.path.dirname(path)
     return SYSTEM_PARTS[path]
 
 
-def list_folder(path):
-    """The contents of one folder, largest first. Items under 1 MB are added together."""
-    sizes, rows, count = STATE["scan"].sizes, [], 0
-    cleaners, folders, me = clean_paths(), home_folders(), os.getuid()
+def list_folder(path, small=False):
+    """The contents of one folder, largest first. Items under 1 MB are added together, unless small is set."""
+    scan, rows, count = STATE["scan"], [], 0
+    sizes, cleaners, folders = scan.sizes, clean_paths(), home_folders()
     try:
         entries = list(os.scandir(path))
     except OSError:
-        entries = None                          # only known from the look with a password
-        for p in [p for p in list(sizes) if p != "/" and os.path.dirname(p) == path]:
-            kind, note = about(p, cleaners, folders)
-            rows.append({"p": p, "s": sizes[p], "d": 1, "k": kind, "t": note})
-    for e in entries or ():
-        try:
-            st = e.stat(follow_symlinks=False)
-        except OSError:
-            continue
-        folder = stat.S_ISDIR(st.st_mode)
-        size = sizes.get(e.path, 0) if folder else st.st_blocks * 512
-        if size < 1000000:
-            count += 1
-            continue
-        kind, note = about(e.path, cleaners, folders)
-        if kind in ("trash", "careful") and folder and st.st_uid != me:
-            kind, note = "hand", "Belongs to the administrator, so it can't be moved from here."
-        rows.append({"p": e.path, "s": size, "d": int(folder), "k": kind, "t": note, "o": max(st.st_atime, st.st_mtime)})
+        entries = None
+
+    def row(p, size, folder, **more):
+        kind, note = about(p, cleaners, folders)
+        if kind in ("trash", "careful") and entries is not None and needs_admin(p):
+            kind, note = "admin", "Made by the administrator, often by Docker. Moving it needs your password."
+        rows.append(dict(p=p, s=size, d=int(folder), k=kind, t=note, **more))
+
+    if entries is None:                         # only known from a look with a password
+        inside = scan.inside.get(path)
+        for p, (size, folder) in (inside or {}).items():
+            row(p, size, folder)
+        if inside is None:
+            for p in [p for p in list(sizes) if p != "/" and os.path.dirname(p) == path]:
+                row(p, sizes[p], True)
+    else:
+        found = []
+        for e in entries:
+            try:
+                st = e.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            folder = stat.S_ISDIR(st.st_mode)
+            found.append((e.path, sizes.get(e.path) if folder else st.st_blocks * 512, folder, max(st.st_atime, st.st_mtime)))
+        if small:                               # small folders weren't kept by the scan, so measure them now
+            todo = [f[0] for f in found if f[1] is None][:400]
+            text = out(["du", "-sxB1", "--"] + todo, 60, range(2)) if todo else ""
+            known = {q: int(n) for n, _, q in (line.partition("\t") for line in (text or "").splitlines()) if n.isdigit()}
+            found = [(p, known.get(p, 0) if n is None else n, d, o) for p, n, d, o in found]
+        for p, size, folder, opened in found:
+            if (size or 0) < 1000000 and not small:
+                count += 1
+                continue
+            row(p, size or 0, folder, o=opened)
     rows.sort(key=lambda x: -x["s"])
-    rest = max(0, sizes.get(path, 0) - sum(x["s"] for x in rows)) + sum(x["s"] for x in rows[300:])
-    return {"rows": rows[:300], "small": count + len(rows[300:]), "rest": rest, "readable": entries is not None}
+    top = 1000 if small else 300
+    rest = max(0, sizes.get(path, 0) - sum(x["s"] for x in rows)) + sum(x["s"] for x in rows[top:])
+    return {"rows": rows[:top], "small": count + len(rows[top:]), "rest": rest,
+            "locked": entries is None and path not in scan.inside}
 
 
 def system_rows(sizes):
@@ -1174,7 +1245,10 @@ def system_rows(sizes):
             rows.append({"p": path, "s": s, "d": 1, "k": kind or k, "t": note})
 
     row("/usr", size("/usr/local"), "base")
-    row("/usr/local")
+    places = {top_place(p) for p in list(sizes) if p.startswith("/usr/local/")} - {""}
+    row("/usr/local", sum(size(p) for p in places), "open")
+    for p in sorted(places):
+        row(p, 0, "opt")
     snaps, flatpaks = size("/var/lib/snapd"), size("/var/lib/flatpak")
     row("/var/lib/snapd", cleaned("snapold"))
     row("/var/lib/flatpak")
@@ -1204,7 +1278,8 @@ def drive():
             x.update(s=max(0, x["s"] - inside), also=inside)
     used = disk("/")["used"] + (0 if same_drive(HOME, "/") else disk(HOME)["used"])
     return {"home": HOME, "mine": mine, "system": scan.system_rows, "used": used, "hidden": len(scan.hidden),
-            "looked": scan.looked, "tracked": tracks_use(HOME)}
+            "looked": scan.looked, "tracked": tracks_use(HOME),
+            "docker": docker_state()}
 
 
 def look_inside(job):
@@ -1217,7 +1292,7 @@ def look_inside(job):
     if not job.admin(["du -xB1 -d3 -- " + quoted(folders) + " 2>/dev/null; true"], found,
                      "du (sizes only) on %d folders your user can't open" % len(folders)):
         return False
-    tops, docker = set(folders), sum(measure(c).get("size") or 0 for c in ("dockerimg", "dockerbuild"))
+    tops = set(folders)
     for line in found:
         n, _, path = line.partition("\t")
         if not n.isdigit() or int(n) < 1000000:
@@ -1228,13 +1303,151 @@ def look_inside(job):
         scan.add(path, int(n) - scan.sizes.get(path, 0))
         kind, note = about(path)
         s = int(n)
-        if path in ("/var/lib/docker", "/var/lib/containerd"):
-            s, docker = max(0, s - docker), max(0, docker - s)
-        if s >= 1000000:
+        if path in DOCKER_PLACES:
+            STATE["docker"]["places"][path] = s
+        elif s >= 1000000:
             scan.system_rows.append({"p": path, "s": s, "d": 1, "k": kind, "t": note})
+    if has("docker"):
+        read_docker(job, True)
     scan.looked = True
     job.say("Done. The Everything list now shows them.")
     return True
+
+
+def open_folder(job, path):
+    """Read-only: what is in one folder that a normal user can't open."""
+    scan, found = STATE["scan"], []
+    q = shlex.quote(path)
+    if not job.admin(["du -axB1 -d1 -- %s 2>/dev/null; echo =; find %s -mindepth 1 -maxdepth 1 -type d; true" % (q, q)], found,
+                     "du (sizes only) " + path):
+        return False
+    cut = found.index("=") if "=" in found else len(found)
+    folders, inside = set(found[cut + 1:]), {}
+    for line in found[:cut]:
+        n, _, p = line.partition("\t")
+        if n.isdigit() and os.path.dirname(p) == path and p != path:
+            inside[p] = (int(n), p in folders)
+            scan.closed.update({p} & folders)
+        elif n.isdigit() and p == path:
+            scan.sizes[path] = int(n)
+    scan.inside[path] = inside
+    return True
+
+
+def erase(job, path):
+    """Delete software that was installed by hand, for good."""
+    scan = STATE["scan"]
+    size = scan.sizes.get(path, 0) or (os.lstat(path).st_blocks * 512 if not os.path.isdir(path) else 0)
+    job.say(path, "head")
+    ok = job.admin(["rm -rf --one-file-system -- " + shlex.quote(path)])
+    if not os.path.lexists(path):
+        scan.add(os.path.dirname(path), -size)
+        scan.sizes.pop(path, None)
+        rows = [x for x in scan.system_rows if path == x["p"] or path.startswith(x["p"] + "/")]
+        if rows:
+            row = max(rows, key=lambda x: len(x["p"]))
+            row["s"] = max(0, row["s"] - size)
+            if row["p"] == path:
+                scan.system_rows.remove(row)
+    return ok
+
+
+def check_erasable(path):
+    if os.path.normpath(path) != path or os.path.realpath(path) != path and not os.path.islink(path) or not os.path.lexists(path):
+        raise Refused("%s has changed. Scan again." % path)
+    if os.path.realpath(os.path.dirname(path)) != os.path.dirname(path) or not by_hand(path):
+        raise Refused("%s can't be deleted from here." % path)
+    if holds_mount(path):
+        raise Refused("Another drive is connected inside %s. Disconnect it first." % path)
+    return path
+
+
+# ---------------------------------------------------------------- Docker
+
+DOCKER_PLACES = ("/var/lib/docker", "/var/lib/containerd", "/var/snap/docker")
+DOCKER_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]*")
+DF = ["system", "df", "-v", "--format", "{{json .}}"]
+
+
+def docker_rows(text):
+    """Images, containers and volumes from Docker's own report, largest first."""
+    data, rows = json.loads(text), []
+
+    def add(kind, ident, name, size, note, used=""):
+        if DOCKER_ID.fullmatch(ident or ""):
+            rows.append({"kind": kind, "id": ident, "n": name, "s": to_bytes(size) or 0, "t": note, "used": used})
+
+    for i in data.get("Images") or []:
+        name = i["Repository"] + ":" + i["Tag"] if i["Repository"] != "<none>" else "Unnamed image " + i["ID"].split(":")[-1][:12]
+        n = int(i.get("Containers") or 0) if str(i.get("Containers") or "0").isdigit() else 0
+        size = i.get("UniqueSize") if to_bytes(i.get("UniqueSize")) else i["Size"]
+        add("image", i["ID"], name, size, "Image, made %s." % i.get("CreatedSince", "earlier"),
+            "Used by %d container%s. Delete that first." % (n, "" if n == 1 else "s") if n else "")
+    for c in data.get("Containers") or []:
+        live = c.get("State") in ("running", "paused", "restarting")
+        add("container", c["ID"], c["Names"], c["Size"], "Container from %s. %s." % (c["Image"], c.get("Status", "")),
+            "It's running. Stop it first." if live else "")
+    for v in data.get("Volumes") or []:
+        n = int(v.get("Links") or 0) if str(v.get("Links") or "0").isdigit() else 0
+        add("volume", v["Name"], v["Name"], v["Size"], "Volume: data that containers saved.",
+            "Used by a container. Delete that first." if n else "")
+    cache = sum(to_bytes(b.get("Size")) or 0 for b in data.get("BuildCache") or [])
+    if cache:
+        rows.append({"kind": "cache", "id": "all", "n": "Build cache", "s": cache, "t": "Your next build will be slower.", "used": ""})
+    return sorted(rows, key=lambda x: -x["s"])
+
+
+def docker_state():
+    """What the page may show about Docker. rows None = needs a look with a password."""
+    d = STATE["docker"]
+    if not has("docker"):
+        return None
+    total = sum(x["s"] for x in d["rows"] or ())
+    return {"rows": d["rows"], "size": max(total, sum(d["places"].values())), "off": d["off"]}
+
+
+def read_docker(job, quiet=False):
+    d, found = STATE["docker"], []
+    text = out(["docker"] + DF)
+    if text is None:
+        if not job.admin([quoted([shutil.which("docker")] + DF) + " 2>&1"], found, "docker system df -v"):
+            d["off"] = "Docker isn't running, so its images can't be listed. Start it with: sudo systemctl start docker"
+            job.say(" ".join(found)[-300:] or d["off"], "err")
+            return False
+        d["admin"], text = True, "\n".join(found)
+    try:
+        d["rows"], d["off"] = docker_rows(text[text.index("{"):]), ""
+    except (ValueError, KeyError):
+        job.say("Docker's answer couldn't be read.", "err")
+        return False
+    if not quiet:
+        job.say("Found %d Docker items." % len(d["rows"]))
+    return True
+
+
+def remove_docker(job, kind, ident):
+    cmd = {"image": ["image", "rm"], "container": ["rm"], "volume": ["volume", "rm"], "cache": ["builder", "prune", "-a", "-f"]}[kind]
+    cmd = ["docker"] + cmd + ([] if kind == "cache" else ["--", ident] if kind != "container" else [ident])
+    d, before = STATE["docker"], sum(x["s"] for x in STATE["docker"]["rows"])
+    # With a password, remove and read again in one step, so it's asked for only once.
+    if d["admin"]:
+        found = []
+        ok = job.admin(["%s && %s" % (quoted([shutil.which("docker")] + cmd[1:]), quoted([shutil.which("docker")] + DF))], found, " ".join(cmd))
+        text = next((x for x in reversed(found) if x.startswith("{")), None)
+        for x in found:
+            if not x.startswith("{"):
+                job.say(x)
+    else:
+        ok = job.run(cmd)
+        text = out(["docker"] + DF)
+    if text:
+        d["rows"] = docker_rows(text)
+        gone = max(0, before - sum(x["s"] for x in d["rows"]))
+        for p in d["places"]:
+            cut = min(gone, d["places"][p])
+            d["places"][p] -= cut
+            gone -= cut
+    return ok
 
 
 def check_movable(paths):
@@ -1362,6 +1575,23 @@ def remove_tree(path, job):
     return not errors
 
 
+def has_foreign(path):
+    """Does a folder hold folders that belong to someone else, so that a normal user can't empty them?"""
+    me = os.getuid()
+    if os.path.islink(path) or not os.path.isdir(path):
+        return False
+    if os.lstat(path).st_uid != me:
+        return True
+    for folder, dirs, _ in os.walk(path):
+        for d in dirs:
+            try:
+                if os.lstat(os.path.join(folder, d)).st_uid != me:
+                    return True
+            except OSError:
+                pass
+    return False
+
+
 def clean(job, ids):
     ok, root = True, []
     for cid in [i for i in ORDER if i in ids]:
@@ -1383,8 +1613,12 @@ def clean(job, ids):
             job.say("$ empty " + TRASH.replace(HOME, "~", 1), "cmd")
             for d in ("files", "info", "expunged"):
                 folder = os.path.join(TRASH, d)
-                for name in os.listdir(folder) if os.path.isdir(folder) else []:
-                    ok = remove_tree(os.path.join(folder, name), job) and ok
+                names = [os.path.join(folder, n) for n in os.listdir(folder)] if os.path.isdir(folder) else []
+                foreign = [p for p in names if has_foreign(p) and not holds_mount(p)]
+                if foreign:                     # left there by Docker or sudo: only the administrator can delete these
+                    ok = job.admin(["rm -rf --one-file-system -- " + quoted(foreign)]) and ok
+                for p in names:
+                    ok = remove_tree(p, job) and ok
             if STATE["scan"]:
                 STATE["scan"].add(TRASH, -STATE["scan"].sizes.get(TRASH, 0))
             STATE["undo"] = []
@@ -1451,6 +1685,13 @@ def move_to_trash(job, paths, folders=False):
     for d in (files, info):
         os.makedirs(d, mode=0o700, exist_ok=True)
     ok, moved, total, scan = True, [], 0, STATE["scan"]
+    theirs = [p for p in paths if folders and os.path.lexists(p) and needs_admin(p)]
+    if theirs:                                  # take them over first, so the Trash and Undo work as usual
+        me, parents = "%d:%d" % (os.getuid(), os.getgid()), {os.path.dirname(p) for p in theirs}
+        parents = [d for d in parents if in_home(d) and not os.access(d, os.W_OK | os.X_OK)]
+        if not job.admin((["chown %s -- %s" % (me, quoted(sorted(parents)))] if parents else []) +
+                         ["chown -hR %s -- %s" % (me, quoted(theirs))]):
+            return False
     for path in paths:
         try:
             st = os.lstat(path)
@@ -1551,7 +1792,8 @@ def remove_from_menu():
 
 # ---------------------------------------------------------------- web server
 
-STATE = {"programs": {}, "files": set(), "undo": [], "scan": None, "job": None, "unneeded": None, "sim": None}
+STATE = {"programs": {}, "files": set(), "undo": [], "scan": None, "job": None, "unneeded": None, "sim": None,
+         "owned": None, "docker": {"rows": None, "admin": False, "places": {}, "off": ""}}
 LOCK = threading.Lock()
 LAUNCH_KEY = secrets.token_urlsafe(24)      # works once, in the link this program opens
 SESSION_KEY = secrets.token_urlsafe(24)
@@ -1598,6 +1840,7 @@ def api(name, body):
     if name == "files/start":
         with LOCK:
             if not STATE["scan"] or STATE["scan"].finished:
+                STATE["docker"].update(rows=None, admin=False, places={}, off="")
                 STATE["scan"] = Scan()
                 threading.Thread(target=STATE["scan"].run, daemon=True).start()
         return {}
@@ -1612,13 +1855,29 @@ def api(name, body):
             raise Refused("No scan yet.")
         return {"seen": s.seen, "bytes": s.bytes, "done": s.finished, "error": s.error,
                 "result": drive() if s.finished and not s.error else None}
-    if name in ("drive/list", "drive/look", "drive/trash") and not (STATE["scan"] and STATE["scan"].finished):
+    if name in ("drive/list", "drive/look", "drive/trash", "drive/unlock", "drive/erase", "docker/look", "docker/remove") and not (STATE["scan"] and STATE["scan"].finished):
         raise Refused("The scan is still running.")
     if name == "drive/list":
-        path = str(body["path"])
-        if path not in STATE["scan"].sizes or os.path.realpath(path) != path:
+        path, scan = str(body["path"]), STATE["scan"]
+        if not os.path.isabs(path) or os.path.realpath(path) != path or not (os.path.isdir(path) or path in scan.sizes or path in scan.closed):
             raise Refused("That folder has changed. Scan again.")
-        return list_folder(path)
+        return list_folder(path, bool(body.get("small")))
+    if name == "drive/unlock":
+        path, scan = str(body["path"]), STATE["scan"]
+        if path not in scan.hidden and path not in scan.sizes and path not in scan.closed or os.path.normpath(path) != path:
+            raise Refused("That folder has changed. Scan again.")
+        return start_job("Opening a folder", lambda job: open_folder(job, path))
+    if name == "drive/erase":
+        path = check_erasable(str(body["path"]))
+        return start_job("Deleting", lambda job: erase(job, path))
+    if name == "docker/look":
+        return start_job("Reading Docker", read_docker)
+    if name == "docker/remove":
+        kind, ident = str(body["kind"]), str(body["id"])
+        row = next((x for x in STATE["docker"]["rows"] or () if (x["kind"], x["id"]) == (kind, ident)), None)
+        if not row or row["used"]:
+            raise Refused(row["used"] if row else "That list is out of date. Scan again.")
+        return start_job("Deleting from Docker", lambda job: remove_docker(job, kind, ident))
     if name == "drive/look":
         return start_job("Looking inside", look_inside)
     if name == "drive/trash":

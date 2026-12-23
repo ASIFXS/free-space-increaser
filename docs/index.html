@@ -125,6 +125,8 @@ main section{padding-block:clamp(24px,3.4vw,44px)}
 .tree .nm{overflow-wrap:anywhere}.tree .nm b{font-weight:600}.tree .nm span{display:block;font-size:14px;color:var(--soft)}
 .tree .w{height:8px;border-radius:2px;background:var(--pale);overflow:hidden}.tree .w i{display:block;height:100%}.tree .sz{font-family:var(--head);font-weight:600;text-align:right}
 .tree button{border:1px solid var(--line);background:none;border-radius:6px;min-height:40px;padding:5px 10px;font-size:14px;color:var(--blue);font-weight:600}.tree .on{background:var(--pale)}
+.tree .nmb{border:0;padding:4px 0;min-height:32px;color:var(--ink);font:600 16px/1.35 var(--body);text-align:start;overflow-wrap:anywhere}.tree .nmb:hover{color:var(--blue);text-decoration:underline}.lockd .tree .nmb{color:var(--soft)}
+.go2{display:grid;gap:6px;justify-items:start}.tree .kill{color:var(--red);border-color:var(--red)}
 .tree svg{width:20px;height:20px;color:var(--soft)}.lockd .nm b{color:var(--soft)}
 .tree .nm .at,.li .at{display:flex;flex-wrap:wrap;gap:0 14px;align-items:center;font-size:14px}.at code{font:14px/1.4 var(--mono);overflow-wrap:anywhere;user-select:all;color:var(--ink)}.li .at{grid-column:2/-1}#c-choice .at{grid-column:1/-1}
 .at button,.tree .at button{border:0;background:none;padding:4px 0;min-height:36px;color:var(--blue);font-size:14px;font-weight:600}
@@ -235,17 +237,19 @@ function tree(){const root={n:"",s:0,c:[]};
   for(const n of apps)if(weigh(n)>1e6){root.c.push(plain(n));root.s+=weigh(n)}
   return root}
 /* Outside the home folder */
-const SYSTEM=[["/usr",55,"base","",[["lib",26],["share",17],["bin",5],["src",3.5],["libexec",.9]]],["/usr/local",22,"hand","Installed by hand, not by your package tool, such as the CUDA Toolkit.",[["cuda-12.4",22]]],["/var/lib/snapd",17,"program","Your snap apps."],["/swap.img",27.8,"locked","Used when your memory is full."],["/boot",1.3,"locked","Starts your PC. Old kernels are removed under Clean up, never by hand."],["/var/lib",3.2,"locked","Working data of Linux and its services.",[["apt",1.1],["dpkg",.6],["gdm3",.3]]],["/opt/google",1.3,"opt","Installed by hand, not by your package tool."],["/var/log",.7,"locked","The newest system logs."],["/etc",.06,"locked","System settings."]];
-const DEEP=[["/var/lib/docker",24.6,"locked","Images and data that your containers use. Use docker commands to remove them."],["/root",.4,"locked","The administrator's own folder."]];let looked=false;
+const SYSTEM=[["/usr",55,"base","",[["lib",26],["share",17],["bin",5],["src",3.5],["libexec",.9]]],["/usr/local/cuda-12.4",22,"opt","",[["lib",13.1],["bin",4.2],["nsight-compute",3.4],["include",.9]]],["/usr/local",.9,"open","Look inside to pick what to delete.",[["lib",.8]]],["/var/lib/snapd",17,"program","Your snap apps."],["/swap.img",27.8,"locked","Used when your memory is full."],["/boot",1.3,"locked","Starts your PC. Old kernels are removed under Clean up, never by hand."],["/var/lib",3.2,"locked","Working data of Linux and its services.",[["apt",1.1],["dpkg",.6],["gdm3",.3]]],["/opt/google",1.3,"opt","Installed by hand, not by your package tool."],["/var/log",.7,"locked","The newest system logs."],["/etc",.06,"locked","System settings."]];
+let docker=[["image","robot/train:old",11.2,"Image, made 7 months ago.",""],["image","Unnamed image 4f1c0a9be2d7",7.5,"Image, made 5 months ago.",""],["image","robot/train:v2",14.1,"Image, made 3 weeks ago.","Used by 2 containers. Delete that first."],["volume","postgres-data",6.2,"Volume: data that containers saved.","Used by a container. Delete that first."],["cache","Build cache",6.4,"Your next build will be slower.",""],["container","test-run",2.4,"Container from robot/train:v2. Exited 3 weeks ago.",""],["container","dev",1.9,"Container from robot/train:v2. Up 2 days.","It's running. Stop it first."]].map(([kind,n,g,t,used])=>({kind,id:n,n,s:g*G,t,used})).sort((a,b)=>b.s-a.s);
+const dsum=f=>docker.filter(f).reduce((a,x)=>a+x.s,0),dimg=x=>x.kind==="image"&&!x.used,dcache=x=>x.kind==="cache";
+const DEEP=[["/root",.4,"locked","The administrator's own folder."]];let looked=false;
 const sysRow=([p,g,k,t])=>({p,s:g*G,d:p==="/swap.img"?0:1,k,t});
 function listing(path){
-  if(!path.startsWith(home)){const e=SYSTEM.find(x=>x[0]===path)||[],c=e[4]||[];const rows=c.map(([n,g])=>({p:path+"/"+n,s:g*G,d:1,k:e[2]==="hand"?"hand":"locked",t:""}));return{rows,small:14,rest:Math.max(0,(e[1]||0)*G-rows.reduce((a,r)=>a+r.s,0)),readable:true}}
+  if(!path.startsWith(home)){const e=SYSTEM.find(x=>x[0]===path)||[],c=e[4]||[];const rows=c.map(([n,g])=>({p:path+"/"+n,s:g*G,d:1,k:e[2]==="opt"||e[2]==="open"?(path==="/usr/local"?"open":"byhand"):"locked",t:""}));return{rows,small:14,rest:Math.max(0,(e[1]||0)*G-rows.reduce((a,r)=>a+r.s,0)),readable:true}}
   const parts=path===home?[]:path.slice(home.length+1).split("/"),pre=path+"/",m=new Map();
   for(const f of files)if(f.p.startsWith(pre)){const n=f.p.slice(pre.length).split("/")[0],leaf=f.p===pre+n,x=m.get(n)||{p:pre+n,s:0,d:leaf?0:1,k:"trash",t:"",o:f.o};x.s+=f.s;m.set(n,x)}
   if(path===home)for(const n of["Videos","Downloads","Documents","Pictures","Music"])if(m.has(n))Object.assign(m.get(n),{k:"open",t:"Look inside to pick what to delete."});
   let l=apps;for(const p of parts)l=((l||[]).find(x=>x.n===p)||{}).c;
   const rows=[...m.values(),...(l||[]).map(n=>({p:pre+n.n,s:weigh(n),d:1,k:n.k,t:n.t}))].filter(r=>r.s>1e6).sort((a,b)=>b.s-a.s);return{rows,small:0,rest:0,readable:true}}
-const size={chrome:2.9*G,chromium:0,firefox:.64*G,syscache:1.3*G,aur:1.6*G,journal:2.2*G,snapold:3.1*G,pkgcache:1.8*G,cpptools:2.1*G,thumbs:.21*G,roslog:.93*G,crash:.18*G,autoremove:1.1*G,dockerimg:18.7*G,dockerbuild:6.4*G,conda:5.1*G,flatpak:0,aimodels:12.2*G,rosbuild:2.6*G,gazebo:.85*G};
+const size={chrome:2.9*G,chromium:0,firefox:.64*G,syscache:1.3*G,aur:1.6*G,journal:2.2*G,snapold:3.1*G,pkgcache:1.8*G,cpptools:2.1*G,thumbs:.21*G,roslog:.93*G,crash:.18*G,autoremove:1.1*G,get dockerimg(){return dsum(dimg)},set dockerimg(v){docker=docker.filter(x=>!dimg(x))},get dockerbuild(){return dsum(dcache)},set dockerbuild(v){docker=docker.filter(x=>!dcache(x))},conda:5.1*G,flatpak:0,aimodels:12.2*G,rosbuild:2.6*G,gazebo:.85*G};
 const P=(name,mb,kind,about,used,o={})=>({id:name,src:"pkg",name,ver:"",size:mb*M,about,kind,manual:true,locked:false,needed:0,since:now-420*D,last:used==null?null:now-used*D,known:true,...o});
 const SYS=[["apt","Ubuntu, Debian, Mint","apt","Ubuntu 24.04 LTS"],["dnf","Fedora, RHEL, Rocky, AlmaLinux","dnf","Fedora Linux 43"],["pacman","Arch, Manjaro, EndeavourOS","pacman","Arch Linux"],["zypper","openSUSE","zypper","openSUSE Tumbleweed"],["other","Other Linux",null,"Other Linux"]];
 const DEF={system:"auto",fileMonths:6,progMonths:3,keepLogs:200,theme:"auto",skip:[]};let set={...DEF};
@@ -282,8 +286,10 @@ clean:({ids})=>{const L=[];let b=0;for(const i of ids){b+=i==="trash"?trash:i===
 trash:({paths})=>{gone=[];trashed=files.filter(f=>paths.includes(f.p));files=files.filter(f=>!paths.includes(f.p));moved=trashed.reduce((a,f)=>a+f.s,0);trash+=moved;return start(paths.map(p=>["","Moved to Trash: "+p.replace(home,"~")]),{moved:paths},0)},
 undo:()=>{const t=trashed;files=files.concat(t);trash-=moved;moved=0;trashed=[];if(gone.length){apps=gone;gone=[]}return start([["","Everything from the last move is back in its place."]],{},0)},
 "drive/status":async()=>{await wait(500);const mine=listing(home);for(const r of mine.rows){const n=apps.find(x=>home+"/"+x.n===r.p),c=n?cleaned(n):0;if(c>1e6){r.s-=c;r.also=c}}mine.rows=mine.rows.filter(r=>r.s>1e6);
-  return{done:true,seen:0,bytes:0,result:{home,mine,system:[...SYSTEM,...(looked?DEEP:[])].map(sysRow),used:total-26*G-free,hidden:looked?0:9,looked,tracked:true}}},
+  return{done:true,seen:0,bytes:0,result:{home,mine,system:[...SYSTEM,...(looked?DEEP:[])].map(sysRow),used:total-26*G-free,hidden:looked?0:9,looked,tracked:true,docker:{rows:docker.slice(),size:docker.reduce((a,x)=>a+x.s,0),off:""}}}},
 "drive/list":async({path})=>{await wait(150);return listing(path)},
+"docker/remove":({kind,id})=>{const x=docker.find(d=>d.kind===kind&&d.id===id);docker=docker.filter(d=>d!==x);if(kind==="container")docker.forEach(d=>{if(d.used.startsWith("Used by 2"))d.used="Used by 1 container. Delete that first."});return start([["cmd","$ docker "+({image:"image rm ",container:"rm ",volume:"volume rm ",cache:"builder prune -a -f"}[kind])+(kind==="cache"?"":id)],["","Deleted "+x.n]],{},x.s)},
+"drive/erase":({path})=>{const i=SYSTEM.findIndex(x=>x[0]===path);let g=0;if(i>=0)g=SYSTEM.splice(i,1)[0][1];else{const e=SYSTEM.find(x=>path.startsWith(x[0]+"/")&&x[4]),c=e[4].find(c=>path.endsWith("/"+c[0]));g=c[1];e[1]-=g;e[4]=e[4].filter(y=>y!==c)}return start([ask,["cmd","# rm -rf --one-file-system -- "+path]],{},g*G)},
 "drive/look":()=>{looked=true;return start([ask,["cmd","# du (sizes only) on 9 folders your user can't open"],["","Done. The Everything list now shows them."]],{},0)},
 "drive/trash":({paths})=>{gone=apps;trashed=files.filter(f=>paths.some(p=>f.p===p||f.p.startsWith(p+"/")));files=files.filter(f=>!trashed.includes(f));let b=trashed.reduce((a,f)=>a+f.s,0);
   const cut=(l,pre)=>l.filter(n=>{const hit=paths.includes(pre+n.n);if(hit)b+=weigh(n);return!hit}).map(n=>n.c?{...n,c:cut(n.c,pre+n.n+"/")}:n);apps=cut(apps,home+"/");trash+=b;moved=b;return start(paths.map(p=>["","Moved to Trash: "+p.replace(home,"~")]),{moved:paths},0)},
@@ -486,7 +492,7 @@ let F=null,at=[],fFilter="all";
 const FCH=[["all","All"],["old",()=>"Not opened in "+span(S.fileMonths)],["video","Videos"],["photo","Photos"],["document","Documents"],["installer","Installers and disk images"],["archive","Archives"],["recording","ROS bags and point clouds"],["model","AI model files"],["audio","Audio"]];
 const old=f=>now()-f.o>past(S.fileMonths), txt=t=>typeof t==="function"?t():t, short=p=>p.startsWith(F.home+"/")?p.slice(F.home.length+1):p;
 async function loadFiles(){
-  F=null;at=[];V=null;moving=false;open.clear();kids.clear();pick.drive.clear();pick.files.clear();paintDrive();$("n-files").textContent="…";paintPick();await call("files/start");
+  F=null;at=[];V=null;moving=false;open.clear();kids.clear();small.clear();pick.drive.clear();pick.files.clear();paintDrive();$("n-files").textContent="…";paintPick();await call("files/start");
   for(;;){const s=await call("files/status");
     if(s.done){if(s.error){$("s-files").textContent="Scan failed: "+s.error;return}F=s.result;break}
     progress(s);$("n-files").textContent=fmt(s.bytes);$("s-files").textContent=s.seen.toLocaleString()+" files so far";await new Promise(r=>setTimeout(r,500))}
@@ -554,7 +560,7 @@ function progress(s){ // while the drive is read: a bar that moves, so nobody th
 }
 let V=null,dFilter="all",moving=false;const open=new Set(),kids=new Map();
 const LOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Locked"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-const PARTS=[["mine","You can delete","Your files, folders and app data. They go to the Trash first, so you can undo."],["clean","You can clean","Caches, logs and leftovers. Clean the safe ones in one click, or read the notes and go one by one."],["progs","You can uninstall","Programs, and software that was installed by hand."],["lock","Locked: don't delete these","Linux or your apps need them, and your PC may not start without some of them. There is no delete button, but you can look inside."],["hid","Not readable yet","Linux hides some system folders from normal users."]];
+const PARTS=[["mine","You can delete","Your files, folders and app data. They go to the Trash first, so you can undo."],["clean","You can clean","Caches, logs and leftovers. Clean the safe ones in one click, or read the notes and go one by one."],["progs","You can remove","Programs, Docker data and software installed by hand. These can't go to the Trash, so you're always asked first."],["lock","Locked: don't delete these","Linux or your apps need them, and your PC may not start without some of them. There is no delete button, but you can look inside."],["hid","Not readable yet","Linux hides some system folders from normal users."]];
 async function loadDrive(){
   for(;;){const s=await call("drive/status");
     if(s.done){if(s.error){moving=false;$("d-head").textContent="The scan failed";$("d-sub").textContent=s.error;return}V=s.result;break}
@@ -562,15 +568,17 @@ async function loadDrive(){
   paintDrive();
 }
 async function refreshDrive(){if(!V)return;const s=await call("drive/status");if(s.done&&!s.error){V=s.result;for(const p of[...open])await fetchKids(p);paintDrive()}}
-async function fetchKids(p){try{kids.set(p,await call("drive/list",{path:p}))}catch(e){open.delete(p);kids.delete(p);line("err",e.message)}}
+const small=new Set();
+async function fetchKids(p){if(p==="docker:")return;try{kids.set(p,await call("drive/list",{path:p,small:small.has(p)}))}catch(e){open.delete(p);kids.delete(p);line("err",e.message)}}
 const canUninstall=r=>r.src==="pkg"&&!r.locked&&(r.kind!=="part"||!r.needed);
 function driveParts(){
   const sum=a=>a.reduce((x,r)=>x+r.s,0),sys=V.system,by=k=>sys.filter(r=>r.k===k),own=new Set(P&&P.opt||[]);
-  const kept=r=>r.k==="locked",mine=V.mine.rows.filter(r=>!kept(r));if(V.mine.rest>1e6)mine.push({p:"",n:V.mine.small.toLocaleString()+" smaller items in your home folder",s:V.mine.rest,k:"info",t:"Each is under 1 MB."});
-  const clean=ITEMS.filter(i=>i.m&&!i.m.na&&i.m.size>1e5).map(i=>({p:"",n:i.name,s:i.m.size,k:"item",id:i.id,t:i.m.off||(i.m.busy?"Open right now. Close it, then scan again.":i.note),safe:i.safe,no:!ready(i),at:i.m.at}));
+  const kept=r=>r.k==="locked",noDocker=i=>!(V.docker&&i.id.startsWith("docker")),mine=V.mine.rows.filter(r=>!kept(r));if(V.mine.rest>1e6)mine.push({p:"",n:V.mine.small.toLocaleString()+" smaller items in your home folder",s:V.mine.rest,k:"info",t:"Each is under 1 MB."});
+  const clean=ITEMS.filter(i=>noDocker(i)&&i.m&&!i.m.na&&i.m.size>1e5).map(i=>({p:"",n:i.name,s:i.m.size,k:"item",id:i.id,t:i.m.off||(i.m.busy?"Open right now. Close it, then scan again.":i.note),safe:i.safe,no:!ready(i),at:i.m.at}));
   const un=clean.find(c=>c.id==="autoremove"),auto=new Set(un&&ITEMS.find(i=>i.id==="autoremove").m.list||[]);
   const base=by("base"),opt=by("opt"),pool=sum(base)+sum(opt.filter(r=>own.has(r.p)))-(un?un.s:0),all=P?P.rows.filter(r=>canUninstall(r)&&!auto.has(r.id)):[],apps=Math.min(Math.max(0,pool),all.reduce((a,r)=>a+r.size,0));
-  const progs=[...(apps?[{p:"",n:many(all.length,"package")+" you can remove",s:apps,k:"goto",t:"Apps, tools and add-ons that "+(info&&info.tool||"your system")+" installed. About this much."}]:[]),...by("program").map(r=>({...r,n:r.p.includes("snapd")?"Snap apps":"Flatpak apps",k:"goto",f:"apps"})),...by("hand"),...opt.filter(r=>!own.has(r.p)).map(r=>({...r,k:"hand"}))];
+  const progs=[...(apps?[{p:"",n:many(all.length,"package")+" you can remove",s:apps,k:"goto",t:"Apps, tools and add-ons that "+(info&&info.tool||"your system")+" installed. About this much."}]:[]),...by("program").map(r=>({...r,n:r.p.includes("snapd")?"Snap apps":"Flatpak apps",k:"goto",f:"apps"})),...by("hand"),...by("open"),...opt.filter(r=>!own.has(r.p)).map(r=>({...r,k:P&&info&&info.tool?"byhand":"hand",t:P?"Installed by hand, so no package tool can remove it.":"Checking which program this belongs to…"})),
+    ...(V.docker?[{p:"docker:",n:"Docker images, containers and volumes",s:V.docker.size,d:1,k:"docker",t:V.docker.off||(V.docker.rows?"Images can share parts, so the sizes inside may not add up exactly.":"Look inside to see what Docker keeps on your drive.")}]:[])];
   const lock=[...(pool-apps>1e6?[{p:"/usr",n:"Linux itself, and parts that programs share",s:pool-apps,d:1,k:"locked",t:"Without the packages you can remove."}]:[]),...by("locked"),...V.mine.rows.filter(kept)];
   const known=sum(mine)+sum(clean)+sum(progs)+sum(lock),hid=Math.max(0,V.used-known);
   const rows={mine,clean,progs,lock,hid:hid>1e6?[{p:"",n:V.looked||!V.hidden?"The drive's own bookkeeping":many(V.hidden,"hidden folder")+", and the drive's own bookkeeping",s:hid,k:"info",t:V.looked||!V.hidden?"What is left after counting everything above.":"Often Docker data and system services.",look:!V.looked&&V.hidden}]:[]};
@@ -583,7 +591,7 @@ function paintDrive(){
   const free=["mine","clean","progs"].reduce((a,k)=>a+D.sum(k),0);
   $("n-drive").textContent=fmt(V.used);$("s-drive").textContent="used on this drive";
   $("d-head").textContent=fmt(V.used)+" used, and here is all of it";
-  $("d-sub").textContent=(DEMO?"Sample files, not your computer. ":"")+"About "+fmt(free)+" is yours to delete, clean or uninstall. The rest is Linux."+(P&&ITEMS.every(i=>i.m)?"":" Still adding up programs and caches.")+(D.packed?" Your drive compresses files, so the sizes below add up to more than it uses.":"");
+  $("d-sub").textContent=(DEMO?"Sample files, not your computer. ":"")+"About "+fmt(free)+" is yours to delete, clean or remove. The rest is Linux."+(P&&ITEMS.every(i=>i.m)?"":" Still adding up programs and caches.")+(D.packed?" Your drive compresses files, so the sizes below add up to more than it uses.":"");
   $("split").innerHTML=parts.map(([k])=>`<i class="c-${k}" style="width:${D.sum(k)/T*100}%"></i>`).join("");$("split").setAttribute("aria-label",parts.map(([k,t])=>t+" "+fmt(D.sum(k))).join(", "));
   $("d-chips").innerHTML=`<button type="button" data-k="all" aria-pressed="${dFilter==="all"}">Show all</button>`+parts.map(([k,t])=>`<button type="button" data-k="${k}" aria-pressed="${dFilter===k}"><i class="c-${k}"></i>${t.split(":")[0]} (${fmt(D.sum(k))})</button>`).join("");
   const f=document.activeElement,keep=f&&f.closest&&f.closest("#d-parts")&&f.dataset.f;
@@ -606,21 +614,37 @@ async function openFolder(p,n=0){ // when a folder holds only one folder, go str
   if(k&&k.rows.length===1&&k.rows[0].d&&k.rest<k.rows[0].s*.05&&n<8)await openFolder(k.rows[0].p,n+1);
 }
 function driveRow(r,depth,T,part,inside){
-  const name=r.n||(!depth&&!r.p.startsWith(V.home+"/")?r.p:r.p.slice(r.p.lastIndexOf("/")+1)),on=pick.drive.has(r.p),can=r.k==="trash"||r.k==="careful",e=esc(r.p),dis=busy||offline?"disabled":"";
-  const first=can?`<input type="checkbox" data-t="${e}" data-f="t${e}" data-s="${r.s+(r.also||0)}" data-c="${r.k==="careful"||r.d?1:""}" aria-label="Select ${esc(name)}" ${on||inside?"checked":""} ${inside?"disabled":dis}>`:r.k==="locked"?LOCK:"<i></i>";
+  const name=r.n||(!depth&&!r.p.startsWith(V.home+"/")?r.p:r.p.slice(r.p.lastIndexOf("/")+1)),on=pick.drive.has(r.p),can=r.k==="trash"||r.k==="careful"||r.k==="admin",e=esc(r.p),dis=busy||offline?"disabled":"";
+  const first=can?`<input type="checkbox" data-t="${e}" data-f="t${e}" data-s="${r.s+(r.also||0)}" data-c="${r.k!=="trash"||r.d?1:""}" aria-label="Select ${esc(name)}" ${on||inside?"checked":""} ${inside?"disabled":dis}>`:r.k==="locked"?LOCK:"<i></i>";
   const note=[r.t,r.also?fmt(r.also)+" more of it is under You can clean.":"",r.o&&!r.d&&V.tracked?"Opened "+ago(r.o)+".":""].filter(Boolean).join(" ");
   const act=r.k==="item"?(r.no?"":`<button type="button" data-one="${r.id}" data-f="o${r.id}" ${dis}>${r.id==="trash"?"Empty":"Clean"}</button>`):r.k==="goto"?`<button type="button" data-go="${r.f||"all"}" data-f="g${esc(name)}">Choose</button>`:r.look?`<button type="button" data-look="1" data-f="look" ${dis}>Read sizes</button>`:r.d&&r.p?`<button type="button" data-o="${e}" data-f="d${e}" aria-expanded="${open.has(r.p)}" aria-label="${open.has(r.p)?"Close":"Look inside"} ${esc(name)}">${open.has(r.p)?"Close":"Look inside"}</button>`:"";
-  let h=`<li style="--d:${depth}" class="${on?"on":""}">${first}<span class="nm"><b>${esc(name)}${r.d&&depth?"/":""}</b>${note?`<span>${esc(note)}</span>`:""}${(r.at||(r.p?[r.p]:[])).map(place).join("")}</span><span class="w"><i class="c-${part}" style="width:${Math.max(1,r.s/T*100)}%"></i></span><span class="sz num">${fmt(r.s)}</span><span class="go2">${act}</span></li>`;
-  if(open.has(r.p)&&r.p){const c=kids.get(r.p);if(!c)h+=`<li style="--d:${depth+1}"><i></i><span class="soft">Opening…</span></li>`;
-    else{h+=c.rows.map(x=>driveRow(x,depth+1,T,part,inside||on)).join("");if(c.rest>1e6||!c.rows.length)h+=`<li style="--d:${depth+1}"><i></i><span class="nm soft">${c.small?many(c.small,"smaller item"):"Smaller items"}</span><span></span><span class="sz num">${fmt(c.rest)}</span></li>`}}
+  const del=r.k==="byhand"?`<button type="button" class="kill" data-erase="${e}" data-s="${r.s}" data-f="x${e}" ${dis}>Delete</button>`:"",pkg=r.k==="program"&&(r.t.match(/From the package (\S+)\. /)||[])[1],away=pkg?`<button type="button" data-go="all" data-q="${esc(pkg)}" data-f="q${e}">Choose</button>`:"";
+  const label=esc(name)+(r.d&&depth?"/":""),opens=r.d&&r.p;
+  let h=`<li style="--d:${depth}" class="${on?"on":""}">${first}<span class="nm">${opens?`<button type="button" class="nmb" data-o="${e}" data-f="n${e}">${label}</button>`:`<b>${label}</b>`}${note?`<span>${esc(note)}</span>`:""}${(r.at||(r.p&&r.p!=="docker:"?[r.p]:[])).map(place).join("")}</span><span class="w"><i class="c-${part}" style="width:${Math.max(1,r.s/T*100)}%"></i></span><span class="sz num">${fmt(r.s)}</span><span class="go2">${act}${away}${del}</span></li>`;
+  if(open.has(r.p)&&r.p==="docker:")h+=dockerRows(depth+1,T,part);
+  else if(open.has(r.p)&&r.p){const c=kids.get(r.p);if(!c)h+=`<li style="--d:${depth+1}"><i></i><span class="soft">Opening…</span></li>`;
+    else{h+=c.rows.map(x=>driveRow(x,depth+1,T,part,inside||on)).join("");if(c.locked)h+=`<li style="--d:${depth+1}"><i></i><span class="nm soft">Only the administrator can open this folder.</span><span></span><span></span><span class="go2"><button type="button" data-unlock="${e}" data-f="u${e}" ${dis}>Use password</button></span></li>`;
+      else if(c.small)h+=`<li style="--d:${depth+1}"><i></i><span class="nm soft">${many(c.small,"smaller item")}, each under 1 MB</span><span></span><span class="sz num">${fmt(c.rest)}</span><span class="go2">${small.has(r.p)?"":`<button type="button" data-small="${e}" data-f="m${e}">Show them</button>`}</span></li>`;
+      else if(!c.rows.length)h+=`<li style="--d:${depth+1}"><i></i><span class="nm soft">This folder is empty.</span></li>`}}
   return h;
 }
+function dockerRows(depth,T,part){
+  if(!V.docker.rows)return "";
+  return V.docker.rows.map((r,i)=>`<li style="--d:${depth}">${r.used?LOCK:"<i></i>"}<span class="nm"><b>${esc(r.n)}</b><span>${esc(r.t)}${r.used?" "+esc(r.used):""}</span></span><span class="w"><i class="c-${part}" style="width:${Math.max(1,r.s/T*100)}%"></i></span><span class="sz num">${fmt(r.s)}</span><span class="go2">${r.used?"":`<button type="button" class="kill" data-dk="${i}" data-f="k${esc(r.kind+r.id)}" ${busy||offline?"disabled":""}>Delete</button>`}</span></li>`).join("")||`<li style="--d:${depth}"><i></i><span class="nm soft">Docker is empty.</span></li>`;
+}
+const forGood="<p><b>This can't be undone.</b> It doesn't go to the Trash.</p>";
 $("d-chips").onclick=e=>{const b=e.target.closest("button");if(b){dFilter=b.dataset.k;paintDrive()}};
 $("d-parts").onclick=async e=>{
   const b=e.target.closest("button");if(!b)return;const d=b.dataset;
-  if(d.o){if(open.has(d.o)){open.delete(d.o);paintDrive()}else{kids.delete(d.o);open.add(d.o);paintDrive();await openFolder(d.o);paintDrive()}}
+  if(d.o==="docker:"&&!open.has(d.o)&&!V.docker.rows){if(await run("docker/look",{})){open.add(d.o);await refreshDrive()}}
+  else if(d.o){if(open.has(d.o)){open.delete(d.o);paintDrive()}else{kids.delete(d.o);open.add(d.o);paintDrive();await openFolder(d.o);paintDrive()}}
+  else if(d.small){small.add(d.small);await fetchKids(d.small);paintDrive()}
+  else if(d.unlock){if(await run("drive/unlock",{path:d.unlock})){await fetchKids(d.unlock);paintDrive()}}
+  else if(d.erase){if(await ask("Delete this for good? ("+fmt(+d.s)+")","<ul><li>"+esc(d.erase)+"</li></ul><p>It was installed by hand. Anything that uses it stops working.</p>"+forGood,"Delete for good")&&await run("drive/erase",{path:d.erase}))refreshDrive()}
+  else if(d.dk){const r=V.docker.rows[+d.dk],w={image:"You must download or build it again if you need it.",container:"Changes made inside this container are lost.",volume:"All data in this volume is lost, such as a database.",cache:"Your next build will be slower."}[r.kind];
+    if(await ask("Delete "+(r.kind==="cache"?"the build cache":"this "+r.kind)+"? ("+fmt(r.s)+")","<ul><li>"+esc(r.n)+"</li></ul><p>"+w+"</p>"+forGood,"Delete for good")&&await run("docker/remove",{kind:r.kind,id:r.id})){await loadClean(["dockerimg","dockerbuild"]);refreshDrive()}}
   else if(d.safe)cleanSafe();else if(d.one)cleanOne(d.one);
-  else if(d.go){pFilter=d.go;shown.progs=100;show("progs");$("tabs").scrollIntoView({block:"start"})}
+  else if(d.go){pFilter=d.go;$("p-q").value=d.q||"";shown.progs=100;show("progs");$("tabs").scrollIntoView({block:"start"})}
   else if(d.look&&await run("drive/look",{}))refreshDrive();
 };
 $("d-parts").onchange=e=>{const p=e.target.dataset.t;if(!p)return;if(e.target.checked){for(const x of[...pick.drive])if(x.startsWith(p+"/"))pick.drive.delete(x);pick.drive.add(p);chosenInfo.set(p,{s:+e.target.dataset.s,ask:!!e.target.dataset.c})}else pick.drive.delete(p);paintDrive()};

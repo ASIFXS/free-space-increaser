@@ -14,6 +14,7 @@ How it stays safe
 - Only this computer can connect, and only with the one-time key in the link
   that this program opens.
 - Personal files go to the Trash, never straight to deletion.
+- Docker data and software installed by hand can't go to the Trash. The page says so and asks first.
 - Before a program is removed, a trial run shows what else would go with it. If
   that includes something Linux needs, nothing is removed.
 - Steps that need administrator rights go through the normal system password
@@ -40,7 +41,7 @@ import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.5"
+VERSION = "1.6"
 HOME = os.path.realpath(os.path.expanduser("~"))
 CACHE = os.path.join(HOME, ".cache")
 DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
@@ -124,6 +125,8 @@ main section{padding-block:clamp(24px,3.4vw,44px)}
 .tree .nm{overflow-wrap:anywhere}.tree .nm b{font-weight:600}.tree .nm span{display:block;font-size:14px;color:var(--soft)}
 .tree .w{height:8px;border-radius:2px;background:var(--pale);overflow:hidden}.tree .w i{display:block;height:100%}.tree .sz{font-family:var(--head);font-weight:600;text-align:right}
 .tree button{border:1px solid var(--line);background:none;border-radius:6px;min-height:40px;padding:5px 10px;font-size:14px;color:var(--blue);font-weight:600}.tree .on{background:var(--pale)}
+.tree .nmb{border:0;padding:4px 0;min-height:32px;color:var(--ink);font:600 16px/1.35 var(--body);text-align:start;overflow-wrap:anywhere}.tree .nmb:hover{color:var(--blue);text-decoration:underline}.lockd .tree .nmb{color:var(--soft)}
+.go2{display:grid;gap:6px;justify-items:start}.tree .kill{color:var(--red);border-color:var(--red)}
 .tree svg{width:20px;height:20px;color:var(--soft)}.lockd .nm b{color:var(--soft)}
 .tree .nm .at,.li .at{display:flex;flex-wrap:wrap;gap:0 14px;align-items:center;font-size:14px}.at code{font:14px/1.4 var(--mono);overflow-wrap:anywhere;user-select:all;color:var(--ink)}.li .at{grid-column:2/-1}#c-choice .at{grid-column:1/-1}
 .at button,.tree .at button{border:0;background:none;padding:4px 0;min-height:36px;color:var(--blue);font-size:14px;font-weight:600}
@@ -375,7 +378,7 @@ let F=null,at=[],fFilter="all";
 const FCH=[["all","All"],["old",()=>"Not opened in "+span(S.fileMonths)],["video","Videos"],["photo","Photos"],["document","Documents"],["installer","Installers and disk images"],["archive","Archives"],["recording","ROS bags and point clouds"],["model","AI model files"],["audio","Audio"]];
 const old=f=>now()-f.o>past(S.fileMonths), txt=t=>typeof t==="function"?t():t, short=p=>p.startsWith(F.home+"/")?p.slice(F.home.length+1):p;
 async function loadFiles(){
-  F=null;at=[];V=null;moving=false;open.clear();kids.clear();pick.drive.clear();pick.files.clear();paintDrive();$("n-files").textContent="…";paintPick();await call("files/start");
+  F=null;at=[];V=null;moving=false;open.clear();kids.clear();small.clear();pick.drive.clear();pick.files.clear();paintDrive();$("n-files").textContent="…";paintPick();await call("files/start");
   for(;;){const s=await call("files/status");
     if(s.done){if(s.error){$("s-files").textContent="Scan failed: "+s.error;return}F=s.result;break}
     progress(s);$("n-files").textContent=fmt(s.bytes);$("s-files").textContent=s.seen.toLocaleString()+" files so far";await new Promise(r=>setTimeout(r,500))}
@@ -443,7 +446,7 @@ function progress(s){ // while the drive is read: a bar that moves, so nobody th
 }
 let V=null,dFilter="all",moving=false;const open=new Set(),kids=new Map();
 const LOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Locked"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-const PARTS=[["mine","You can delete","Your files, folders and app data. They go to the Trash first, so you can undo."],["clean","You can clean","Caches, logs and leftovers. Clean the safe ones in one click, or read the notes and go one by one."],["progs","You can uninstall","Programs, and software that was installed by hand."],["lock","Locked: don't delete these","Linux or your apps need them, and your PC may not start without some of them. There is no delete button, but you can look inside."],["hid","Not readable yet","Linux hides some system folders from normal users."]];
+const PARTS=[["mine","You can delete","Your files, folders and app data. They go to the Trash first, so you can undo."],["clean","You can clean","Caches, logs and leftovers. Clean the safe ones in one click, or read the notes and go one by one."],["progs","You can remove","Programs, Docker data and software installed by hand. These can't go to the Trash, so you're always asked first."],["lock","Locked: don't delete these","Linux or your apps need them, and your PC may not start without some of them. There is no delete button, but you can look inside."],["hid","Not readable yet","Linux hides some system folders from normal users."]];
 async function loadDrive(){
   for(;;){const s=await call("drive/status");
     if(s.done){if(s.error){moving=false;$("d-head").textContent="The scan failed";$("d-sub").textContent=s.error;return}V=s.result;break}
@@ -451,15 +454,17 @@ async function loadDrive(){
   paintDrive();
 }
 async function refreshDrive(){if(!V)return;const s=await call("drive/status");if(s.done&&!s.error){V=s.result;for(const p of[...open])await fetchKids(p);paintDrive()}}
-async function fetchKids(p){try{kids.set(p,await call("drive/list",{path:p}))}catch(e){open.delete(p);kids.delete(p);line("err",e.message)}}
+const small=new Set();
+async function fetchKids(p){if(p==="docker:")return;try{kids.set(p,await call("drive/list",{path:p,small:small.has(p)}))}catch(e){open.delete(p);kids.delete(p);line("err",e.message)}}
 const canUninstall=r=>r.src==="pkg"&&!r.locked&&(r.kind!=="part"||!r.needed);
 function driveParts(){
   const sum=a=>a.reduce((x,r)=>x+r.s,0),sys=V.system,by=k=>sys.filter(r=>r.k===k),own=new Set(P&&P.opt||[]);
-  const kept=r=>r.k==="locked",mine=V.mine.rows.filter(r=>!kept(r));if(V.mine.rest>1e6)mine.push({p:"",n:V.mine.small.toLocaleString()+" smaller items in your home folder",s:V.mine.rest,k:"info",t:"Each is under 1 MB."});
-  const clean=ITEMS.filter(i=>i.m&&!i.m.na&&i.m.size>1e5).map(i=>({p:"",n:i.name,s:i.m.size,k:"item",id:i.id,t:i.m.off||(i.m.busy?"Open right now. Close it, then scan again.":i.note),safe:i.safe,no:!ready(i),at:i.m.at}));
+  const kept=r=>r.k==="locked",noDocker=i=>!(V.docker&&i.id.startsWith("docker")),mine=V.mine.rows.filter(r=>!kept(r));if(V.mine.rest>1e6)mine.push({p:"",n:V.mine.small.toLocaleString()+" smaller items in your home folder",s:V.mine.rest,k:"info",t:"Each is under 1 MB."});
+  const clean=ITEMS.filter(i=>noDocker(i)&&i.m&&!i.m.na&&i.m.size>1e5).map(i=>({p:"",n:i.name,s:i.m.size,k:"item",id:i.id,t:i.m.off||(i.m.busy?"Open right now. Close it, then scan again.":i.note),safe:i.safe,no:!ready(i),at:i.m.at}));
   const un=clean.find(c=>c.id==="autoremove"),auto=new Set(un&&ITEMS.find(i=>i.id==="autoremove").m.list||[]);
   const base=by("base"),opt=by("opt"),pool=sum(base)+sum(opt.filter(r=>own.has(r.p)))-(un?un.s:0),all=P?P.rows.filter(r=>canUninstall(r)&&!auto.has(r.id)):[],apps=Math.min(Math.max(0,pool),all.reduce((a,r)=>a+r.size,0));
-  const progs=[...(apps?[{p:"",n:many(all.length,"package")+" you can remove",s:apps,k:"goto",t:"Apps, tools and add-ons that "+(info&&info.tool||"your system")+" installed. About this much."}]:[]),...by("program").map(r=>({...r,n:r.p.includes("snapd")?"Snap apps":"Flatpak apps",k:"goto",f:"apps"})),...by("hand"),...opt.filter(r=>!own.has(r.p)).map(r=>({...r,k:"hand"}))];
+  const progs=[...(apps?[{p:"",n:many(all.length,"package")+" you can remove",s:apps,k:"goto",t:"Apps, tools and add-ons that "+(info&&info.tool||"your system")+" installed. About this much."}]:[]),...by("program").map(r=>({...r,n:r.p.includes("snapd")?"Snap apps":"Flatpak apps",k:"goto",f:"apps"})),...by("hand"),...by("open"),...opt.filter(r=>!own.has(r.p)).map(r=>({...r,k:P&&info&&info.tool?"byhand":"hand",t:P?"Installed by hand, so no package tool can remove it.":"Checking which program this belongs to…"})),
+    ...(V.docker?[{p:"docker:",n:"Docker images, containers and volumes",s:V.docker.size,d:1,k:"docker",t:V.docker.off||(V.docker.rows?"Images can share parts, so the sizes inside may not add up exactly.":"Look inside to see what Docker keeps on your drive.")}]:[])];
   const lock=[...(pool-apps>1e6?[{p:"/usr",n:"Linux itself, and parts that programs share",s:pool-apps,d:1,k:"locked",t:"Without the packages you can remove."}]:[]),...by("locked"),...V.mine.rows.filter(kept)];
   const known=sum(mine)+sum(clean)+sum(progs)+sum(lock),hid=Math.max(0,V.used-known);
   const rows={mine,clean,progs,lock,hid:hid>1e6?[{p:"",n:V.looked||!V.hidden?"The drive's own bookkeeping":many(V.hidden,"hidden folder")+", and the drive's own bookkeeping",s:hid,k:"info",t:V.looked||!V.hidden?"What is left after counting everything above.":"Often Docker data and system services.",look:!V.looked&&V.hidden}]:[]};
@@ -472,7 +477,7 @@ function paintDrive(){
   const free=["mine","clean","progs"].reduce((a,k)=>a+D.sum(k),0);
   $("n-drive").textContent=fmt(V.used);$("s-drive").textContent="used on this drive";
   $("d-head").textContent=fmt(V.used)+" used, and here is all of it";
-  $("d-sub").textContent=(DEMO?"Sample files, not your computer. ":"")+"About "+fmt(free)+" is yours to delete, clean or uninstall. The rest is Linux."+(P&&ITEMS.every(i=>i.m)?"":" Still adding up programs and caches.")+(D.packed?" Your drive compresses files, so the sizes below add up to more than it uses.":"");
+  $("d-sub").textContent=(DEMO?"Sample files, not your computer. ":"")+"About "+fmt(free)+" is yours to delete, clean or remove. The rest is Linux."+(P&&ITEMS.every(i=>i.m)?"":" Still adding up programs and caches.")+(D.packed?" Your drive compresses files, so the sizes below add up to more than it uses.":"");
   $("split").innerHTML=parts.map(([k])=>`<i class="c-${k}" style="width:${D.sum(k)/T*100}%"></i>`).join("");$("split").setAttribute("aria-label",parts.map(([k,t])=>t+" "+fmt(D.sum(k))).join(", "));
   $("d-chips").innerHTML=`<button type="button" data-k="all" aria-pressed="${dFilter==="all"}">Show all</button>`+parts.map(([k,t])=>`<button type="button" data-k="${k}" aria-pressed="${dFilter===k}"><i class="c-${k}"></i>${t.split(":")[0]} (${fmt(D.sum(k))})</button>`).join("");
   const f=document.activeElement,keep=f&&f.closest&&f.closest("#d-parts")&&f.dataset.f;
@@ -495,21 +500,37 @@ async function openFolder(p,n=0){ // when a folder holds only one folder, go str
   if(k&&k.rows.length===1&&k.rows[0].d&&k.rest<k.rows[0].s*.05&&n<8)await openFolder(k.rows[0].p,n+1);
 }
 function driveRow(r,depth,T,part,inside){
-  const name=r.n||(!depth&&!r.p.startsWith(V.home+"/")?r.p:r.p.slice(r.p.lastIndexOf("/")+1)),on=pick.drive.has(r.p),can=r.k==="trash"||r.k==="careful",e=esc(r.p),dis=busy||offline?"disabled":"";
-  const first=can?`<input type="checkbox" data-t="${e}" data-f="t${e}" data-s="${r.s+(r.also||0)}" data-c="${r.k==="careful"||r.d?1:""}" aria-label="Select ${esc(name)}" ${on||inside?"checked":""} ${inside?"disabled":dis}>`:r.k==="locked"?LOCK:"<i></i>";
+  const name=r.n||(!depth&&!r.p.startsWith(V.home+"/")?r.p:r.p.slice(r.p.lastIndexOf("/")+1)),on=pick.drive.has(r.p),can=r.k==="trash"||r.k==="careful"||r.k==="admin",e=esc(r.p),dis=busy||offline?"disabled":"";
+  const first=can?`<input type="checkbox" data-t="${e}" data-f="t${e}" data-s="${r.s+(r.also||0)}" data-c="${r.k!=="trash"||r.d?1:""}" aria-label="Select ${esc(name)}" ${on||inside?"checked":""} ${inside?"disabled":dis}>`:r.k==="locked"?LOCK:"<i></i>";
   const note=[r.t,r.also?fmt(r.also)+" more of it is under You can clean.":"",r.o&&!r.d&&V.tracked?"Opened "+ago(r.o)+".":""].filter(Boolean).join(" ");
   const act=r.k==="item"?(r.no?"":`<button type="button" data-one="${r.id}" data-f="o${r.id}" ${dis}>${r.id==="trash"?"Empty":"Clean"}</button>`):r.k==="goto"?`<button type="button" data-go="${r.f||"all"}" data-f="g${esc(name)}">Choose</button>`:r.look?`<button type="button" data-look="1" data-f="look" ${dis}>Read sizes</button>`:r.d&&r.p?`<button type="button" data-o="${e}" data-f="d${e}" aria-expanded="${open.has(r.p)}" aria-label="${open.has(r.p)?"Close":"Look inside"} ${esc(name)}">${open.has(r.p)?"Close":"Look inside"}</button>`:"";
-  let h=`<li style="--d:${depth}" class="${on?"on":""}">${first}<span class="nm"><b>${esc(name)}${r.d&&depth?"/":""}</b>${note?`<span>${esc(note)}</span>`:""}${(r.at||(r.p?[r.p]:[])).map(place).join("")}</span><span class="w"><i class="c-${part}" style="width:${Math.max(1,r.s/T*100)}%"></i></span><span class="sz num">${fmt(r.s)}</span><span class="go2">${act}</span></li>`;
-  if(open.has(r.p)&&r.p){const c=kids.get(r.p);if(!c)h+=`<li style="--d:${depth+1}"><i></i><span class="soft">Opening…</span></li>`;
-    else{h+=c.rows.map(x=>driveRow(x,depth+1,T,part,inside||on)).join("");if(c.rest>1e6||!c.rows.length)h+=`<li style="--d:${depth+1}"><i></i><span class="nm soft">${c.small?many(c.small,"smaller item"):"Smaller items"}</span><span></span><span class="sz num">${fmt(c.rest)}</span></li>`}}
+  const del=r.k==="byhand"?`<button type="button" class="kill" data-erase="${e}" data-s="${r.s}" data-f="x${e}" ${dis}>Delete</button>`:"",pkg=r.k==="program"&&(r.t.match(/From the package (\S+)\. /)||[])[1],away=pkg?`<button type="button" data-go="all" data-q="${esc(pkg)}" data-f="q${e}">Choose</button>`:"";
+  const label=esc(name)+(r.d&&depth?"/":""),opens=r.d&&r.p;
+  let h=`<li style="--d:${depth}" class="${on?"on":""}">${first}<span class="nm">${opens?`<button type="button" class="nmb" data-o="${e}" data-f="n${e}">${label}</button>`:`<b>${label}</b>`}${note?`<span>${esc(note)}</span>`:""}${(r.at||(r.p&&r.p!=="docker:"?[r.p]:[])).map(place).join("")}</span><span class="w"><i class="c-${part}" style="width:${Math.max(1,r.s/T*100)}%"></i></span><span class="sz num">${fmt(r.s)}</span><span class="go2">${act}${away}${del}</span></li>`;
+  if(open.has(r.p)&&r.p==="docker:")h+=dockerRows(depth+1,T,part);
+  else if(open.has(r.p)&&r.p){const c=kids.get(r.p);if(!c)h+=`<li style="--d:${depth+1}"><i></i><span class="soft">Opening…</span></li>`;
+    else{h+=c.rows.map(x=>driveRow(x,depth+1,T,part,inside||on)).join("");if(c.locked)h+=`<li style="--d:${depth+1}"><i></i><span class="nm soft">Only the administrator can open this folder.</span><span></span><span></span><span class="go2"><button type="button" data-unlock="${e}" data-f="u${e}" ${dis}>Use password</button></span></li>`;
+      else if(c.small)h+=`<li style="--d:${depth+1}"><i></i><span class="nm soft">${many(c.small,"smaller item")}, each under 1 MB</span><span></span><span class="sz num">${fmt(c.rest)}</span><span class="go2">${small.has(r.p)?"":`<button type="button" data-small="${e}" data-f="m${e}">Show them</button>`}</span></li>`;
+      else if(!c.rows.length)h+=`<li style="--d:${depth+1}"><i></i><span class="nm soft">This folder is empty.</span></li>`}}
   return h;
 }
+function dockerRows(depth,T,part){
+  if(!V.docker.rows)return "";
+  return V.docker.rows.map((r,i)=>`<li style="--d:${depth}">${r.used?LOCK:"<i></i>"}<span class="nm"><b>${esc(r.n)}</b><span>${esc(r.t)}${r.used?" "+esc(r.used):""}</span></span><span class="w"><i class="c-${part}" style="width:${Math.max(1,r.s/T*100)}%"></i></span><span class="sz num">${fmt(r.s)}</span><span class="go2">${r.used?"":`<button type="button" class="kill" data-dk="${i}" data-f="k${esc(r.kind+r.id)}" ${busy||offline?"disabled":""}>Delete</button>`}</span></li>`).join("")||`<li style="--d:${depth}"><i></i><span class="nm soft">Docker is empty.</span></li>`;
+}
+const forGood="<p><b>This can't be undone.</b> It doesn't go to the Trash.</p>";
 $("d-chips").onclick=e=>{const b=e.target.closest("button");if(b){dFilter=b.dataset.k;paintDrive()}};
 $("d-parts").onclick=async e=>{
   const b=e.target.closest("button");if(!b)return;const d=b.dataset;
-  if(d.o){if(open.has(d.o)){open.delete(d.o);paintDrive()}else{kids.delete(d.o);open.add(d.o);paintDrive();await openFolder(d.o);paintDrive()}}
+  if(d.o==="docker:"&&!open.has(d.o)&&!V.docker.rows){if(await run("docker/look",{})){open.add(d.o);await refreshDrive()}}
+  else if(d.o){if(open.has(d.o)){open.delete(d.o);paintDrive()}else{kids.delete(d.o);open.add(d.o);paintDrive();await openFolder(d.o);paintDrive()}}
+  else if(d.small){small.add(d.small);await fetchKids(d.small);paintDrive()}
+  else if(d.unlock){if(await run("drive/unlock",{path:d.unlock})){await fetchKids(d.unlock);paintDrive()}}
+  else if(d.erase){if(await ask("Delete this for good? ("+fmt(+d.s)+")","<ul><li>"+esc(d.erase)+"</li></ul><p>It was installed by hand. Anything that uses it stops working.</p>"+forGood,"Delete for good")&&await run("drive/erase",{path:d.erase}))refreshDrive()}
+  else if(d.dk){const r=V.docker.rows[+d.dk],w={image:"You must download or build it again if you need it.",container:"Changes made inside this container are lost.",volume:"All data in this volume is lost, such as a database.",cache:"Your next build will be slower."}[r.kind];
+    if(await ask("Delete "+(r.kind==="cache"?"the build cache":"this "+r.kind)+"? ("+fmt(r.s)+")","<ul><li>"+esc(r.n)+"</li></ul><p>"+w+"</p>"+forGood,"Delete for good")&&await run("docker/remove",{kind:r.kind,id:r.id})){await loadClean(["dockerimg","dockerbuild"]);refreshDrive()}}
   else if(d.safe)cleanSafe();else if(d.one)cleanOne(d.one);
-  else if(d.go){pFilter=d.go;shown.progs=100;show("progs");$("tabs").scrollIntoView({block:"start"})}
+  else if(d.go){pFilter=d.go;$("p-q").value=d.q||"";shown.progs=100;show("progs");$("tabs").scrollIntoView({block:"start"})}
   else if(d.look&&await run("drive/look",{}))refreshDrive();
 };
 $("d-parts").onchange=e=>{const p=e.target.dataset.t;if(!p)return;if(e.target.checked){for(const x of[...pick.drive])if(x.startsWith(p+"/"))pick.drive.delete(x);pick.drive.add(p);chosenInfo.set(p,{s:+e.target.dataset.s,ask:!!e.target.dataset.c})}else pick.drive.delete(p);paintDrive()};
@@ -854,7 +875,7 @@ def measure(cid):
         if not has("docker"):
             return {"size": 0, "na": True}
         n = docker_size("Images" if cid == "dockerimg" else "Build Cache")
-        return {"size": n} if n is not None else {"size": None, "off": "Docker isn't running, or your user can't use it."}
+        return {"size": n} if n is not None else {"size": None, "off": "Your user can't use Docker directly. Open Docker in the Everything tab to see it with your password."}
     if cid == "conda":
         return {"size": du([home(d, "pkgs") for d in ("miniconda3", "anaconda3", "miniforge3", ".conda")])
                 if conda_bin() else 0, "na": not conda_bin()}
@@ -1359,10 +1380,12 @@ def usage(paths, installed):
 
 
 def list_programs():
-    rows, tracked, now, opt = [], tracks_use("/usr"), system(), set()
+    rows, tracked, now, owned = [], tracks_use("/usr"), system(), {}
     for p in now.packages():
         files = p.pop("files")
-        opt.update("/".join(x.split("/")[:3]) for x in files if x.startswith("/opt/") and len(x) > 5)
+        for x in files:
+            if x.startswith(HAND_PLACES) and x not in owned:
+                owned[x] = p["name"]
         bins = [x for x in files if x.startswith(BIN_DIRS) and not x.endswith("/")]
         app = any(x.startswith("/usr/share/applications/") and x.endswith(".desktop") for x in files)
         last, known = usage(bins, p["when"]) if tracked else (None, False)
@@ -1395,7 +1418,8 @@ def list_programs():
                                  "size": to_bytes(p[3]) or 0, "about": "Flatpak app", "kind": "app", "manual": True,
                                  "locked": False, "needed": 0, "since": 0, "last": None, "known": False})
     STATE["programs"] = {(r["src"], r["id"]): r for r in rows}
-    return {"rows": rows, "tracked": tracked, "system": now.key, "opt": sorted(opt)}
+    STATE["owned"] = owned if now.tool else None
+    return {"rows": rows, "tracked": tracked, "system": now.key, "opt": sorted({top_place(x) for x in owned} - {""})}
 
 
 def preview_removal(items):
@@ -1440,7 +1464,8 @@ class Scan:
     def __init__(self):
         self.seen, self.bytes, self.done, self.error, self.result = 0, 0, False, None, None
         self.sizes, self.hidden, self.links, self.finished, self.system_rows = {}, [], set(), False, []
-        self.lock, self.looked = threading.Lock(), False
+        self.lock, self.looked, self.inside = threading.Lock(), False, {}
+        self.closed = set()
 
     def run(self):
         try:
@@ -1502,6 +1527,9 @@ class Scan:
             self.sizes[HOME] = 0
             self.add(HOME, size)
         self.system_rows = system_rows(self.sizes)
+        text = out(["docker"] + DF, 45) if has("docker") else None
+        if text:
+            STATE["docker"]["rows"] = docker_rows(text)
 
     def walk(self, path, name, app):
         node = {"n": name, "s": 0, "c": []}
@@ -1624,6 +1652,44 @@ HOME_PARTS = {
 }
 
 
+HAND_PLACES = ("/opt/", "/usr/local/")
+# Folders that belong to /usr/local itself. They stay, and what is in them can go.
+FRAME = {"/usr/local/" + d for d in ("bin", "sbin", "lib", "lib64", "libexec", "share", "include", "etc", "games", "man", "src",
+                                     "share/man", "share/applications", "share/fonts", "lib/pkgconfig")}
+
+
+def is_frame(path):
+    return path in FRAME or re.fullmatch(r"/usr/local/lib(64)?/python3(\.\d+)?(/(dist|site)-packages)?", path) is not None
+
+
+def top_place(path):
+    """/opt/ros/jazzy/x -> /opt/ros, /usr/local/cuda-12/x -> /usr/local/cuda-12, shared folders -> nothing"""
+    parts = path.split("/")
+    top = "/".join(parts[:3] if path.startswith("/opt/") else parts[:4])
+    return "" if is_frame(top) or top.count("/") < (2 if path.startswith("/opt/") else 3) else top
+
+
+def owner_of(path):
+    """The package that a path in /opt or /usr/local belongs to, or that has something inside it."""
+    owned = STATE["owned"]
+    if owned is None:
+        return "your package tool"              # can't be checked here, so leave it alone
+    if path in owned:
+        return owned[path]
+    return next((name for p, name in owned.items() if p.startswith(path + "/")), None)
+
+
+def by_hand(path):
+    """Can this be deleted for good with a password? Only software no package tool knows about."""
+    return path.startswith(HAND_PLACES) and not is_frame(path) and owner_of(path) is None
+
+
+def needs_admin(path):
+    """In the home folder, but made by the administrator, so a normal user can't move it."""
+    st = os.lstat(path)
+    return (stat.S_ISDIR(st.st_mode) and st.st_uid != os.getuid()) or not os.access(os.path.dirname(path), os.W_OK | os.X_OK)
+
+
 def home_folders():
     """Desktop, Documents and so on, under the names they have in the person's language."""
     names = {"Desktop", "Documents", "Downloads", "Music", "Pictures", "Public", "Templates", "Videos"}
@@ -1665,39 +1731,64 @@ def about(path, cleaners=None, folders=None):
         if parts[0].startswith("."):
             return "careful", "App data. The app starts fresh without it."
         return "trash", ""
+    if path.startswith(HAND_PLACES):
+        if is_frame(path):
+            return "open", "Look inside to pick what to delete."
+        name = owner_of(path)
+        if name:
+            return "program", "From the package %s. Remove it in Programs." % name if STATE["owned"] else "Can't be checked, so it's left alone."
+        return "byhand", "Installed by hand, so no package tool can remove it."
     while path not in SYSTEM_PARTS:
         path = os.path.dirname(path)
     return SYSTEM_PARTS[path]
 
 
-def list_folder(path):
-    """The contents of one folder, largest first. Items under 1 MB are added together."""
-    sizes, rows, count = STATE["scan"].sizes, [], 0
-    cleaners, folders, me = clean_paths(), home_folders(), os.getuid()
+def list_folder(path, small=False):
+    """The contents of one folder, largest first. Items under 1 MB are added together, unless small is set."""
+    scan, rows, count = STATE["scan"], [], 0
+    sizes, cleaners, folders = scan.sizes, clean_paths(), home_folders()
     try:
         entries = list(os.scandir(path))
     except OSError:
-        entries = None                          # only known from the look with a password
-        for p in [p for p in list(sizes) if p != "/" and os.path.dirname(p) == path]:
-            kind, note = about(p, cleaners, folders)
-            rows.append({"p": p, "s": sizes[p], "d": 1, "k": kind, "t": note})
-    for e in entries or ():
-        try:
-            st = e.stat(follow_symlinks=False)
-        except OSError:
-            continue
-        folder = stat.S_ISDIR(st.st_mode)
-        size = sizes.get(e.path, 0) if folder else st.st_blocks * 512
-        if size < 1000000:
-            count += 1
-            continue
-        kind, note = about(e.path, cleaners, folders)
-        if kind in ("trash", "careful") and folder and st.st_uid != me:
-            kind, note = "hand", "Belongs to the administrator, so it can't be moved from here."
-        rows.append({"p": e.path, "s": size, "d": int(folder), "k": kind, "t": note, "o": max(st.st_atime, st.st_mtime)})
+        entries = None
+
+    def row(p, size, folder, **more):
+        kind, note = about(p, cleaners, folders)
+        if kind in ("trash", "careful") and entries is not None and needs_admin(p):
+            kind, note = "admin", "Made by the administrator, often by Docker. Moving it needs your password."
+        rows.append(dict(p=p, s=size, d=int(folder), k=kind, t=note, **more))
+
+    if entries is None:                         # only known from a look with a password
+        inside = scan.inside.get(path)
+        for p, (size, folder) in (inside or {}).items():
+            row(p, size, folder)
+        if inside is None:
+            for p in [p for p in list(sizes) if p != "/" and os.path.dirname(p) == path]:
+                row(p, sizes[p], True)
+    else:
+        found = []
+        for e in entries:
+            try:
+                st = e.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            folder = stat.S_ISDIR(st.st_mode)
+            found.append((e.path, sizes.get(e.path) if folder else st.st_blocks * 512, folder, max(st.st_atime, st.st_mtime)))
+        if small:                               # small folders weren't kept by the scan, so measure them now
+            todo = [f[0] for f in found if f[1] is None][:400]
+            text = out(["du", "-sxB1", "--"] + todo, 60, range(2)) if todo else ""
+            known = {q: int(n) for n, _, q in (line.partition("\t") for line in (text or "").splitlines()) if n.isdigit()}
+            found = [(p, known.get(p, 0) if n is None else n, d, o) for p, n, d, o in found]
+        for p, size, folder, opened in found:
+            if (size or 0) < 1000000 and not small:
+                count += 1
+                continue
+            row(p, size or 0, folder, o=opened)
     rows.sort(key=lambda x: -x["s"])
-    rest = max(0, sizes.get(path, 0) - sum(x["s"] for x in rows)) + sum(x["s"] for x in rows[300:])
-    return {"rows": rows[:300], "small": count + len(rows[300:]), "rest": rest, "readable": entries is not None}
+    top = 1000 if small else 300
+    rest = max(0, sizes.get(path, 0) - sum(x["s"] for x in rows)) + sum(x["s"] for x in rows[top:])
+    return {"rows": rows[:top], "small": count + len(rows[top:]), "rest": rest,
+            "locked": entries is None and path not in scan.inside}
 
 
 def system_rows(sizes):
@@ -1713,7 +1804,10 @@ def system_rows(sizes):
             rows.append({"p": path, "s": s, "d": 1, "k": kind or k, "t": note})
 
     row("/usr", size("/usr/local"), "base")
-    row("/usr/local")
+    places = {top_place(p) for p in list(sizes) if p.startswith("/usr/local/")} - {""}
+    row("/usr/local", sum(size(p) for p in places), "open")
+    for p in sorted(places):
+        row(p, 0, "opt")
     snaps, flatpaks = size("/var/lib/snapd"), size("/var/lib/flatpak")
     row("/var/lib/snapd", cleaned("snapold"))
     row("/var/lib/flatpak")
@@ -1743,7 +1837,8 @@ def drive():
             x.update(s=max(0, x["s"] - inside), also=inside)
     used = disk("/")["used"] + (0 if same_drive(HOME, "/") else disk(HOME)["used"])
     return {"home": HOME, "mine": mine, "system": scan.system_rows, "used": used, "hidden": len(scan.hidden),
-            "looked": scan.looked, "tracked": tracks_use(HOME)}
+            "looked": scan.looked, "tracked": tracks_use(HOME),
+            "docker": docker_state()}
 
 
 def look_inside(job):
@@ -1756,7 +1851,7 @@ def look_inside(job):
     if not job.admin(["du -xB1 -d3 -- " + quoted(folders) + " 2>/dev/null; true"], found,
                      "du (sizes only) on %d folders your user can't open" % len(folders)):
         return False
-    tops, docker = set(folders), sum(measure(c).get("size") or 0 for c in ("dockerimg", "dockerbuild"))
+    tops = set(folders)
     for line in found:
         n, _, path = line.partition("\t")
         if not n.isdigit() or int(n) < 1000000:
@@ -1767,13 +1862,151 @@ def look_inside(job):
         scan.add(path, int(n) - scan.sizes.get(path, 0))
         kind, note = about(path)
         s = int(n)
-        if path in ("/var/lib/docker", "/var/lib/containerd"):
-            s, docker = max(0, s - docker), max(0, docker - s)
-        if s >= 1000000:
+        if path in DOCKER_PLACES:
+            STATE["docker"]["places"][path] = s
+        elif s >= 1000000:
             scan.system_rows.append({"p": path, "s": s, "d": 1, "k": kind, "t": note})
+    if has("docker"):
+        read_docker(job, True)
     scan.looked = True
     job.say("Done. The Everything list now shows them.")
     return True
+
+
+def open_folder(job, path):
+    """Read-only: what is in one folder that a normal user can't open."""
+    scan, found = STATE["scan"], []
+    q = shlex.quote(path)
+    if not job.admin(["du -axB1 -d1 -- %s 2>/dev/null; echo =; find %s -mindepth 1 -maxdepth 1 -type d; true" % (q, q)], found,
+                     "du (sizes only) " + path):
+        return False
+    cut = found.index("=") if "=" in found else len(found)
+    folders, inside = set(found[cut + 1:]), {}
+    for line in found[:cut]:
+        n, _, p = line.partition("\t")
+        if n.isdigit() and os.path.dirname(p) == path and p != path:
+            inside[p] = (int(n), p in folders)
+            scan.closed.update({p} & folders)
+        elif n.isdigit() and p == path:
+            scan.sizes[path] = int(n)
+    scan.inside[path] = inside
+    return True
+
+
+def erase(job, path):
+    """Delete software that was installed by hand, for good."""
+    scan = STATE["scan"]
+    size = scan.sizes.get(path, 0) or (os.lstat(path).st_blocks * 512 if not os.path.isdir(path) else 0)
+    job.say(path, "head")
+    ok = job.admin(["rm -rf --one-file-system -- " + shlex.quote(path)])
+    if not os.path.lexists(path):
+        scan.add(os.path.dirname(path), -size)
+        scan.sizes.pop(path, None)
+        rows = [x for x in scan.system_rows if path == x["p"] or path.startswith(x["p"] + "/")]
+        if rows:
+            row = max(rows, key=lambda x: len(x["p"]))
+            row["s"] = max(0, row["s"] - size)
+            if row["p"] == path:
+                scan.system_rows.remove(row)
+    return ok
+
+
+def check_erasable(path):
+    if os.path.normpath(path) != path or os.path.realpath(path) != path and not os.path.islink(path) or not os.path.lexists(path):
+        raise Refused("%s has changed. Scan again." % path)
+    if os.path.realpath(os.path.dirname(path)) != os.path.dirname(path) or not by_hand(path):
+        raise Refused("%s can't be deleted from here." % path)
+    if holds_mount(path):
+        raise Refused("Another drive is connected inside %s. Disconnect it first." % path)
+    return path
+
+
+# ---------------------------------------------------------------- Docker
+
+DOCKER_PLACES = ("/var/lib/docker", "/var/lib/containerd", "/var/snap/docker")
+DOCKER_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]*")
+DF = ["system", "df", "-v", "--format", "{{json .}}"]
+
+
+def docker_rows(text):
+    """Images, containers and volumes from Docker's own report, largest first."""
+    data, rows = json.loads(text), []
+
+    def add(kind, ident, name, size, note, used=""):
+        if DOCKER_ID.fullmatch(ident or ""):
+            rows.append({"kind": kind, "id": ident, "n": name, "s": to_bytes(size) or 0, "t": note, "used": used})
+
+    for i in data.get("Images") or []:
+        name = i["Repository"] + ":" + i["Tag"] if i["Repository"] != "<none>" else "Unnamed image " + i["ID"].split(":")[-1][:12]
+        n = int(i.get("Containers") or 0) if str(i.get("Containers") or "0").isdigit() else 0
+        size = i.get("UniqueSize") if to_bytes(i.get("UniqueSize")) else i["Size"]
+        add("image", i["ID"], name, size, "Image, made %s." % i.get("CreatedSince", "earlier"),
+            "Used by %d container%s. Delete that first." % (n, "" if n == 1 else "s") if n else "")
+    for c in data.get("Containers") or []:
+        live = c.get("State") in ("running", "paused", "restarting")
+        add("container", c["ID"], c["Names"], c["Size"], "Container from %s. %s." % (c["Image"], c.get("Status", "")),
+            "It's running. Stop it first." if live else "")
+    for v in data.get("Volumes") or []:
+        n = int(v.get("Links") or 0) if str(v.get("Links") or "0").isdigit() else 0
+        add("volume", v["Name"], v["Name"], v["Size"], "Volume: data that containers saved.",
+            "Used by a container. Delete that first." if n else "")
+    cache = sum(to_bytes(b.get("Size")) or 0 for b in data.get("BuildCache") or [])
+    if cache:
+        rows.append({"kind": "cache", "id": "all", "n": "Build cache", "s": cache, "t": "Your next build will be slower.", "used": ""})
+    return sorted(rows, key=lambda x: -x["s"])
+
+
+def docker_state():
+    """What the page may show about Docker. rows None = needs a look with a password."""
+    d = STATE["docker"]
+    if not has("docker"):
+        return None
+    total = sum(x["s"] for x in d["rows"] or ())
+    return {"rows": d["rows"], "size": max(total, sum(d["places"].values())), "off": d["off"]}
+
+
+def read_docker(job, quiet=False):
+    d, found = STATE["docker"], []
+    text = out(["docker"] + DF)
+    if text is None:
+        if not job.admin([quoted([shutil.which("docker")] + DF) + " 2>&1"], found, "docker system df -v"):
+            d["off"] = "Docker isn't running, so its images can't be listed. Start it with: sudo systemctl start docker"
+            job.say(" ".join(found)[-300:] or d["off"], "err")
+            return False
+        d["admin"], text = True, "\n".join(found)
+    try:
+        d["rows"], d["off"] = docker_rows(text[text.index("{"):]), ""
+    except (ValueError, KeyError):
+        job.say("Docker's answer couldn't be read.", "err")
+        return False
+    if not quiet:
+        job.say("Found %d Docker items." % len(d["rows"]))
+    return True
+
+
+def remove_docker(job, kind, ident):
+    cmd = {"image": ["image", "rm"], "container": ["rm"], "volume": ["volume", "rm"], "cache": ["builder", "prune", "-a", "-f"]}[kind]
+    cmd = ["docker"] + cmd + ([] if kind == "cache" else ["--", ident] if kind != "container" else [ident])
+    d, before = STATE["docker"], sum(x["s"] for x in STATE["docker"]["rows"])
+    # With a password, remove and read again in one step, so it's asked for only once.
+    if d["admin"]:
+        found = []
+        ok = job.admin(["%s && %s" % (quoted([shutil.which("docker")] + cmd[1:]), quoted([shutil.which("docker")] + DF))], found, " ".join(cmd))
+        text = next((x for x in reversed(found) if x.startswith("{")), None)
+        for x in found:
+            if not x.startswith("{"):
+                job.say(x)
+    else:
+        ok = job.run(cmd)
+        text = out(["docker"] + DF)
+    if text:
+        d["rows"] = docker_rows(text)
+        gone = max(0, before - sum(x["s"] for x in d["rows"]))
+        for p in d["places"]:
+            cut = min(gone, d["places"][p])
+            d["places"][p] -= cut
+            gone -= cut
+    return ok
 
 
 def check_movable(paths):
@@ -1901,6 +2134,23 @@ def remove_tree(path, job):
     return not errors
 
 
+def has_foreign(path):
+    """Does a folder hold folders that belong to someone else, so that a normal user can't empty them?"""
+    me = os.getuid()
+    if os.path.islink(path) or not os.path.isdir(path):
+        return False
+    if os.lstat(path).st_uid != me:
+        return True
+    for folder, dirs, _ in os.walk(path):
+        for d in dirs:
+            try:
+                if os.lstat(os.path.join(folder, d)).st_uid != me:
+                    return True
+            except OSError:
+                pass
+    return False
+
+
 def clean(job, ids):
     ok, root = True, []
     for cid in [i for i in ORDER if i in ids]:
@@ -1922,8 +2172,12 @@ def clean(job, ids):
             job.say("$ empty " + TRASH.replace(HOME, "~", 1), "cmd")
             for d in ("files", "info", "expunged"):
                 folder = os.path.join(TRASH, d)
-                for name in os.listdir(folder) if os.path.isdir(folder) else []:
-                    ok = remove_tree(os.path.join(folder, name), job) and ok
+                names = [os.path.join(folder, n) for n in os.listdir(folder)] if os.path.isdir(folder) else []
+                foreign = [p for p in names if has_foreign(p) and not holds_mount(p)]
+                if foreign:                     # left there by Docker or sudo: only the administrator can delete these
+                    ok = job.admin(["rm -rf --one-file-system -- " + quoted(foreign)]) and ok
+                for p in names:
+                    ok = remove_tree(p, job) and ok
             if STATE["scan"]:
                 STATE["scan"].add(TRASH, -STATE["scan"].sizes.get(TRASH, 0))
             STATE["undo"] = []
@@ -1990,6 +2244,13 @@ def move_to_trash(job, paths, folders=False):
     for d in (files, info):
         os.makedirs(d, mode=0o700, exist_ok=True)
     ok, moved, total, scan = True, [], 0, STATE["scan"]
+    theirs = [p for p in paths if folders and os.path.lexists(p) and needs_admin(p)]
+    if theirs:                                  # take them over first, so the Trash and Undo work as usual
+        me, parents = "%d:%d" % (os.getuid(), os.getgid()), {os.path.dirname(p) for p in theirs}
+        parents = [d for d in parents if in_home(d) and not os.access(d, os.W_OK | os.X_OK)]
+        if not job.admin((["chown %s -- %s" % (me, quoted(sorted(parents)))] if parents else []) +
+                         ["chown -hR %s -- %s" % (me, quoted(theirs))]):
+            return False
     for path in paths:
         try:
             st = os.lstat(path)
@@ -2090,7 +2351,8 @@ def remove_from_menu():
 
 # ---------------------------------------------------------------- web server
 
-STATE = {"programs": {}, "files": set(), "undo": [], "scan": None, "job": None, "unneeded": None, "sim": None}
+STATE = {"programs": {}, "files": set(), "undo": [], "scan": None, "job": None, "unneeded": None, "sim": None,
+         "owned": None, "docker": {"rows": None, "admin": False, "places": {}, "off": ""}}
 LOCK = threading.Lock()
 LAUNCH_KEY = secrets.token_urlsafe(24)      # works once, in the link this program opens
 SESSION_KEY = secrets.token_urlsafe(24)
@@ -2137,6 +2399,7 @@ def api(name, body):
     if name == "files/start":
         with LOCK:
             if not STATE["scan"] or STATE["scan"].finished:
+                STATE["docker"].update(rows=None, admin=False, places={}, off="")
                 STATE["scan"] = Scan()
                 threading.Thread(target=STATE["scan"].run, daemon=True).start()
         return {}
@@ -2151,13 +2414,29 @@ def api(name, body):
             raise Refused("No scan yet.")
         return {"seen": s.seen, "bytes": s.bytes, "done": s.finished, "error": s.error,
                 "result": drive() if s.finished and not s.error else None}
-    if name in ("drive/list", "drive/look", "drive/trash") and not (STATE["scan"] and STATE["scan"].finished):
+    if name in ("drive/list", "drive/look", "drive/trash", "drive/unlock", "drive/erase", "docker/look", "docker/remove") and not (STATE["scan"] and STATE["scan"].finished):
         raise Refused("The scan is still running.")
     if name == "drive/list":
-        path = str(body["path"])
-        if path not in STATE["scan"].sizes or os.path.realpath(path) != path:
+        path, scan = str(body["path"]), STATE["scan"]
+        if not os.path.isabs(path) or os.path.realpath(path) != path or not (os.path.isdir(path) or path in scan.sizes or path in scan.closed):
             raise Refused("That folder has changed. Scan again.")
-        return list_folder(path)
+        return list_folder(path, bool(body.get("small")))
+    if name == "drive/unlock":
+        path, scan = str(body["path"]), STATE["scan"]
+        if path not in scan.hidden and path not in scan.sizes and path not in scan.closed or os.path.normpath(path) != path:
+            raise Refused("That folder has changed. Scan again.")
+        return start_job("Opening a folder", lambda job: open_folder(job, path))
+    if name == "drive/erase":
+        path = check_erasable(str(body["path"]))
+        return start_job("Deleting", lambda job: erase(job, path))
+    if name == "docker/look":
+        return start_job("Reading Docker", read_docker)
+    if name == "docker/remove":
+        kind, ident = str(body["kind"]), str(body["id"])
+        row = next((x for x in STATE["docker"]["rows"] or () if (x["kind"], x["id"]) == (kind, ident)), None)
+        if not row or row["used"]:
+            raise Refused(row["used"] if row else "That list is out of date. Scan again.")
+        return start_job("Deleting from Docker", lambda job: remove_docker(job, kind, ident))
     if name == "drive/look":
         return start_job("Looking inside", look_inside)
     if name == "drive/trash":

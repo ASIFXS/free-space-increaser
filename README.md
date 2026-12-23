@@ -38,7 +38,7 @@ The app finds out which Linux you have. You can also choose it yourself in **Set
 
 ### See everything on your drive
 
-![The Everything tab, which splits the whole drive into what you can delete, clean or uninstall, and what is locked](docs/images/everything.png)
+![The Everything tab, which splits the whole drive into what you can delete, clean or remove, and what is locked](docs/images/everything.png)
 
 **Everything** accounts for all the used space, in five groups:
 
@@ -46,11 +46,11 @@ The app finds out which Linux you have. You can also choose it yourself in **Set
 |---|---|
 | **You can delete** | Your files, folders and app data. They go to the Trash, and **Undo** brings them back |
 | **You can clean** | Caches, logs and leftovers |
-| **You can uninstall** | Packages, snap and Flatpak apps. Software installed by hand is listed too, but the app can't remove it |
+| **You can remove** | Programs, Docker images, containers and volumes, and software installed by hand in `/opt` and `/usr/local`. These can't go to the Trash, so you're always asked first |
 | **Locked** | What Linux and your apps need. No delete button, but you can open it and look |
 | **Not readable yet** | Folders Linux hides from normal users. **Look inside** asks for your password and only reads sizes |
 
-Every item shows its full location. Press **Show in Files** and your file manager opens with that exact file or folder selected.
+Click any folder to see what is inside and how big each part is, down to the smallest file. Every item shows its full location. Press **Show in Files** and your file manager opens with that exact file or folder selected.
 
 ### Clean caches and logs in one click
 
@@ -112,7 +112,8 @@ You can read everything it does in [`src/app.py`](src/app.py).
 
   | | How |
   |---|---|
-  | Whole-drive list, **Show in Files**, caches, Trash, Undo, Docker images, `apt` | On Ubuntu 24.04 |
+  | Whole-drive list, **Show in Files**, caches, Trash, Undo, cleaning Docker images, `apt` | On Ubuntu 24.04 |
+  | Deleting single Docker items, by-hand software and folders owned by the administrator | The checks and the exact commands, but not yet the deletion itself |
   | `dnf` 4, `pacman`, `zypper` | With the real tools and small test packages, not on a full Fedora, Arch or openSUSE computer |
   | `dnf` 5, snap, Flatpak, Conda, the system password window | Not yet |
 
